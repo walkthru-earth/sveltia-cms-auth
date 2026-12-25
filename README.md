@@ -12,6 +12,7 @@ What is different from upstream.
 - The Worker asks GitHub for the `public_repo` scope only. It leaves out `repo` and `user`. The `workflow` scope is off by default.
 - The Worker tells GitHub its own callback URL, `https://<worker host>/callback`.
 - The state cookie and the popup page are more strict.
+- The sign-in uses PKCE, which GitHub recommends for OAuth apps.
 - Decap CMS shows the reason when a sign-in fails.
 - There are tests.
 

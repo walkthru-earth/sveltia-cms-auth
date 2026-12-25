@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import vm from 'node:vm';
 import worker from '../src/index.js';
@@ -461,12 +462,29 @@ describe('state', () => {
     assert.equal(github.mock.callCount(), 0);
   });
 
+  test('PKCE ties the code to the browser that started the sign-in', async () => {
+    const response = await startAuth();
+    const params = getAuthorizeParams(response);
+    const cookie = (response.headers.get('Set-Cookie') ?? '').split(';')[0];
+
+    await send(`/callback?code=c&state=${params.state}`, { headers: { Cookie: cookie } });
+
+    const { code_verifier: verifier } = JSON.parse(String(github.mock.calls[0].arguments[1]?.body));
+
+    assert.match(verifier, /^[0-9a-f]{64}$/);
+    assert.equal(params.code_challenge_method, 'S256');
+    assert.equal(params.code_challenge, createHash('sha256').update(verifier).digest('base64url'));
+    // The verifier is useless if someone who sees the URL can work it out
+    assert.equal(verifier.includes(params.state), false);
+    assert.equal(response.headers.get('Location')?.includes(verifier), false);
+  });
+
   test('the cookie is locked to this host', async () => {
     const response = await startAuth();
     const { state } = getAuthorizeParams(response);
     const [pair, ...attributes] = (response.headers.get('Set-Cookie') ?? '').split('; ');
 
-    assert.equal(pair, `__Host-csrf-token=github_${state}`);
+    assert.match(pair, new RegExp(`^__Host-csrf-token=github_${state}_[0-9a-f]{64}$`));
     assert.deepEqual(attributes.sort(), [
       'HttpOnly',
       'Max-Age=600',
@@ -481,7 +499,9 @@ describe('state', () => {
 
     const responses = await Promise.all(
       ['csrf-token', 'x-csrf-token', 'x__Host-csrf-token'].map((name) =>
-        send(`/callback?code=c&state=${state}`, { headers: { Cookie: `${name}=github_${state}` } }),
+        send(`/callback?code=c&state=${state}`, {
+          headers: { Cookie: `${name}=github_${state}_${'b'.repeat(64)}` },
+        }),
       ),
     );
 

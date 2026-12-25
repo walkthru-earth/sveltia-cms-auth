@@ -11,10 +11,11 @@ const PROVIDER = 'github';
 const CSRF_COOKIE_NAME = '__Host-csrf-token';
 
 /**
- * Pattern of the CSRF cookie in the `Cookie` header. The name has to match as a whole.
+ * Pattern of the CSRF cookie in the `Cookie` header. The name has to match as a whole. The value
+ * holds the CSRF token and the PKCE code verifier.
  */
 const CSRF_COOKIE_PATTERN = new RegExp(
-  `(?:^|;\\s*)${CSRF_COOKIE_NAME}=${PROVIDER}_([0-9a-f]{32})(?:;|$)`,
+  `(?:^|;\\s*)${CSRF_COOKIE_NAME}=${PROVIDER}_([0-9a-f]{32})_([0-9a-f]{64})(?:;|$)`,
 );
 
 /**
@@ -297,6 +298,30 @@ const requestToken = async (params, env) => {
  * @returns {string} Callback URL, which has to be registered in the app.
  */
 const getRedirectURI = (url) => new URL('/callback', url).href;
+/**
+ * Generate a random string with 32 hexadecimal characters.
+ * @returns {string} Random string.
+ */
+const getRandomHex = () => globalThis.crypto.randomUUID().replaceAll('-', '');
+
+/**
+ * Get the PKCE code challenge, so an authorization code only works in the browser session that
+ * requested it.
+ * @param {string} codeVerifier - Code verifier.
+ * @returns {Promise<string>} SHA-256 hash of the verifier in the Base64URL format.
+ * @see https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps
+ */
+const getCodeChallenge = async (codeVerifier) => {
+  const hash = await globalThis.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(codeVerifier),
+  );
+
+  return btoa(String.fromCharCode(...new Uint8Array(hash)))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '');
+};
 
 /**
  * Handle the `auth` method, which is the first request in the authorization flow.
@@ -338,13 +363,17 @@ const handleAuth = async (request, env) => {
   }
 
   // Generate a random string for CSRF protection
-  const csrfToken = globalThis.crypto.randomUUID().replaceAll('-', '');
+  const csrfToken = getRandomHex();
+  // Generate another one for PKCE. It stays in the cookie and never appears in a URL
+  const codeVerifier = getRandomHex() + getRandomHex();
 
   const params = new URLSearchParams({
     client_id: GITHUB_CLIENT_ID,
     redirect_uri: getRedirectURI(url),
     scope,
     state: csrfToken,
+    code_challenge: await getCodeChallenge(codeVerifier),
+    code_challenge_method: 'S256',
   });
 
   const authURL = `https://${GITHUB_HOSTNAME}/login/oauth/authorize?${params.toString()}`;
@@ -357,7 +386,7 @@ const handleAuth = async (request, env) => {
       // Cookie expires in 10 minutes; Use `SameSite=Lax` to make sure the cookie is sent by the
       // browser after redirect
       'Set-Cookie':
-        `${CSRF_COOKIE_NAME}=${PROVIDER}_${csrfToken}; ` +
+        `${CSRF_COOKIE_NAME}=${PROVIDER}_${csrfToken}_${codeVerifier}; ` +
         `HttpOnly; Path=/; Max-Age=600; SameSite=Lax; Secure`,
     },
   });
@@ -373,7 +402,7 @@ const handleCallback = async (request, env) => {
   const { url, headers } = request;
   const { searchParams } = new URL(url);
   const { code, state } = Object.fromEntries(searchParams);
-  const [, csrfToken] = headers.get('Cookie')?.match(CSRF_COOKIE_PATTERN) ?? [];
+  const [, csrfToken, codeVerifier] = headers.get('Cookie')?.match(CSRF_COOKIE_PATTERN) ?? [];
 
   // Without an allowed site, nobody could receive the token, so don’t even request it
   if (!getDomainPatterns(env.ALLOWED_DOMAINS).length) {
@@ -392,7 +421,10 @@ const handleCallback = async (request, env) => {
     return outputError('MISCONFIGURED_CLIENT', env);
   }
 
-  const response = await requestToken({ code, redirect_uri: getRedirectURI(url) }, env);
+  const response = await requestToken(
+    { code, redirect_uri: getRedirectURI(url), code_verifier: codeVerifier },
+    env,
+  );
 
   if (!response) {
     return outputError('TOKEN_REQUEST_FAILED', env);
