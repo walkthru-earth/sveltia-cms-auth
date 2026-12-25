@@ -1,3 +1,11 @@
 name = "sveltia-cms-auth"
 main = "src/index.js"
 compatibility_date = "2026-11-11"
+workers_dev = true
+# Old versions must not stay reachable at their own URLs.
+preview_urls = false
+
+[vars]
+# Host names of the sites that may sign in, separated by commas. No https://, no port, no path.
+# Empty means nobody can sign in. Add the registry admin page here when its host name is decided.
+ALLOWED_DOMAINS = "opensensor.space"

@@ -24,9 +24,11 @@ words:
   - hostnames
   - jsdoc
   - kyoshino
+  - nosniff
   - PKCE
   - singleline
   - Sveltia
   - undici
   - unrs
+  - walkthru
   - workerd

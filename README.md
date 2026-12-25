@@ -1,5 +1,55 @@
 # Sveltia CMS Authenticator
 
+## About this fork
+
+This is the [walkthru.earth](https://walkthru.earth) fork of [sveltia/sveltia-cms-auth](https://github.com/sveltia/sveltia-cms-auth). It signs people in with GitHub for Sveltia CMS and Decap CMS on sites that use [Open Authoring](https://sveltiacms.app/en/docs/workflows/open) with a public repository. Open Authoring does not work with a GitHub App, so this fork is used with a GitHub **OAuth app**. Skip Step 2 below, which registers a GitHub App.
+
+What is different from upstream.
+
+- `ALLOWED_DOMAINS` is required. If it is empty, nobody can sign in.
+- A token goes only to an allowed site on `https://`. Only `localhost` may use `http://`.
+- The Worker asks GitHub for the `public_repo` scope only. It leaves out `repo` and `user`.
+- The Worker tells GitHub its own callback URL, `https://<worker host>/callback`.
+- The state cookie and the popup page are more strict.
+- Decap CMS shows the reason when a sign-in fails.
+- There are tests.
+
+### Set up
+
+1. Register the callback URL `https://<worker host>/callback` in the GitHub OAuth app. Turn off wildcard matching for it.
+2. Run `pnpm install`.
+3. Write the host names of your sites in `ALLOWED_DOMAINS` in `wrangler.toml`. A deploy replaces a value that you set only in the Cloudflare dashboard. List only sites where you trust every page, because each page on the host can ask for a token.
+4. Add the secrets. Use the same Worker name in every command.
+
+   ```bash
+   pnpm wrangler secret put GITHUB_CLIENT_ID --name <worker name>
+   pnpm wrangler secret put GITHUB_CLIENT_SECRET --name <worker name>
+   ```
+
+5. Run `pnpm test` and `pnpm wrangler deploy --dry-run`, then `pnpm wrangler deploy --name <worker name>`.
+
+### CMS configuration
+
+```yaml
+backend:
+  name: github
+  repo: owner/repository
+  branch: main
+  base_url: https://<worker host>
+  open_authoring: true
+  auth_scope: public_repo
+```
+
+`auth_endpoint` is not needed. Both CMSs use `/auth` by default.
+
+### Tokens that expire
+
+If the OAuth app gives tokens that expire, GitHub ends them after eight hours. Sveltia CMS then gets a new one through this Worker. Decap CMS 3.20.0 does not renew GitHub tokens, so its users sign in again.
+
+The rest of this file is from upstream.
+
+## About the authenticator
+
 This simple [Cloudflare Workers](https://workers.cloudflare.com/) script allows [Sveltia CMS](https://sveltiacms.app/en/) users to authenticate with GitHub through a [GitHub App](https://docs.github.com/en/apps/creating-github-apps/about-creating-github-apps/about-creating-github-apps).
 
 Unlike an OAuth app, a GitHub App only gets access to the repositories it’s installed on, with the permissions it needs, so users no longer have to grant access to all of their repositories, including private ones, just to edit one site.
