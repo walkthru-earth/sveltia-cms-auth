@@ -88,12 +88,54 @@ const SHARED_HOSTS = [
   'gitlab.io',
   'workers.dev',
   'pages.dev',
+  'r2.dev',
   'netlify.app',
   'vercel.app',
   'web.app',
   'firebaseapp.com',
+  'herokuapp.com',
+  'onrender.com',
+  'fly.dev',
+  'deno.dev',
+  'surge.sh',
+  'glitch.me',
+  'azurestaticapps.net',
+  'azurewebsites.net',
+  'web.core.windows.net',
+  'cloudfront.net',
+  'amazonaws.com',
+  's3.amazonaws.com',
   'co.uk',
+  'org.uk',
+  'com.eg',
+  'com.au',
+  'com.br',
+  'com.cn',
+  'com.mx',
+  'com.tr',
+  'co.in',
+  'co.jp',
+  'co.kr',
+  'co.nz',
+  'co.za',
 ];
+
+/**
+ * Pattern of a wildcard with nothing but numbers after it, such as `*.0.0.1`. It would match an IP
+ * address, which has no subdomains.
+ */
+const NUMERIC_WILDCARD_PATTERN = /^\*(?:\.\d+)+$/;
+
+/**
+ * Check whether the given `ALLOWED_DOMAINS` entry can be used.
+ * @param {string} entry - Entry in lower case, without a final dot. It’s empty if the entry was a
+ * lone dot, which is not valid.
+ * @returns {boolean} Result.
+ */
+const isValidEntry = (entry) =>
+  DOMAIN_ENTRY_PATTERN.test(entry) &&
+  !NUMERIC_WILDCARD_PATTERN.test(entry) &&
+  !SHARED_HOSTS.some((host) => entry === `*.${host}`);
 
 /**
  * Convert the `ALLOWED_DOMAINS` environment variable into a list of anchored regular expression
@@ -108,9 +150,7 @@ const getDomainPatterns = (allowedDomains) => {
   const entries = (allowedDomains ?? '')
     .split(/,/)
     .map((str) => str.trim())
-    .filter(Boolean)
-    // A browser gives hostnames in lower case, and a final dot means the same host
-    .map((str) => str.toLowerCase().replace(/\.$/, ''));
+    .filter(Boolean);
 
   if (!entries.length) {
     // eslint-disable-next-line no-console
@@ -119,19 +159,22 @@ const getDomainPatterns = (allowedDomains) => {
     return [];
   }
 
-  const invalidEntry = entries.find(
-    (str) => !DOMAIN_ENTRY_PATTERN.test(str) || SHARED_HOSTS.some((host) => str === `*.${host}`),
-  );
+  // A browser gives hostnames in lower case, and a final dot means the same host
+  const hostnames = entries.map((str) => str.toLowerCase().replace(/\.$/, ''));
+  // Find the index and not the value, because a lone dot leaves an empty string, which is falsy
+  const invalidIndex = hostnames.findIndex((str) => !isValidEntry(str));
 
-  if (invalidEntry) {
+  if (invalidIndex !== -1) {
     // eslint-disable-next-line no-console
-    console.error(`ALLOWED_DOMAINS has an invalid entry, so no site can sign in: ${invalidEntry}`);
+    console.error(
+      `ALLOWED_DOMAINS has an invalid entry, so no site can sign in: "${entries[invalidIndex]}"`,
+    );
 
     return [];
   }
 
   // Escape the input, then replace a wildcard for regex
-  return entries.map((str) => `^${escapeRegExp(str).replace('\\*', '.+')}$`);
+  return hostnames.map((str) => `^${escapeRegExp(str).replace('\\*', '.+')}$`);
 };
 
 /**
