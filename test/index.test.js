@@ -250,6 +250,19 @@ describe('sign-in', () => {
     assert.equal((await readResult(response)).content.errorCode, 'UNSUPPORTED_DOMAIN');
   });
 
+  test('an error has the fields that Sveltia CMS and Decap CMS show', async () => {
+    const { status, content } = await readResult(await send('/callback?state=s'));
+    const text = 'Failed to receive an authorization code. Please try again later.';
+
+    assert.equal(status, 'error');
+    assert.deepEqual(content, {
+      provider: 'github',
+      error: text,
+      errorCode: 'AUTH_CODE_REQUEST_FAILED',
+      message: text,
+    });
+  });
+
   test('GitLab is not supported', async () => {
     const response = await startAuth({ provider: 'gitlab' });
 

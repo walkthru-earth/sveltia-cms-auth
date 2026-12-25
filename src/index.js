@@ -161,7 +161,12 @@ const serialize = (value) => JSON.stringify(value ?? null).replaceAll('<', '\\u0
  */
 const outputHTML = ({ provider = PROVIDER, token, refreshToken, error, errorCode, env = {} }) => {
   const state = error ? 'error' : 'success';
-  const content = error ? { provider, error, errorCode } : { provider, token, refreshToken };
+
+  // Sveltia CMS shows `error` and Decap CMS shows `message`
+  const content = error
+    ? { provider, error, errorCode, message: error }
+    : { provider, token, refreshToken };
+
   const handshake = `authorizing:${provider}`;
   const message = `authorization:${provider}:${state}:${JSON.stringify(content)}`;
   const nonce = globalThis.crypto.randomUUID();
