@@ -181,6 +181,48 @@ const EMPTY_LISTS = [undefined, '', ' ', ' , ,'].map(
   (ALLOWED_DOMAINS) => /** @type {Record<string, string>} */ ({ ...ENV, ALLOWED_DOMAINS }),
 );
 
+/**
+ * Hosts where a wildcard has to be refused. This is a copy of the list in the worker, so removing a
+ * host there makes a test fail. The worker cannot export its list, because Cloudflare expects every
+ * export of the main module to be a handler.
+ */
+const SHARED_HOSTS = [
+  'github.io',
+  'gitlab.io',
+  'workers.dev',
+  'pages.dev',
+  'r2.dev',
+  'netlify.app',
+  'vercel.app',
+  'web.app',
+  'firebaseapp.com',
+  'herokuapp.com',
+  'onrender.com',
+  'fly.dev',
+  'deno.dev',
+  'surge.sh',
+  'glitch.me',
+  'azurestaticapps.net',
+  'azurewebsites.net',
+  'web.core.windows.net',
+  'cloudfront.net',
+  'amazonaws.com',
+  's3.amazonaws.com',
+  'co.uk',
+  'org.uk',
+  'com.eg',
+  'com.au',
+  'com.br',
+  'com.cn',
+  'com.mx',
+  'com.tr',
+  'co.in',
+  'co.jp',
+  'co.kr',
+  'co.nz',
+  'co.za',
+];
+
 describe('without ALLOWED_DOMAINS', () => {
   test('the log says that the list is empty', async () => {
     const log = mock.method(console, 'error', () => {});
@@ -248,16 +290,87 @@ describe('ALLOWED_DOMAINS entries', () => {
     assert.equal(await canStart('cms.example.org..', 'cms.example.org'), false);
   });
 
+  test('the site_id of a request is compared strictly', async () => {
+    assert.equal(await canStart('cms.example.org', 'CMS.example.org'), false);
+    assert.equal(await canStart('cms.example.org', 'cms.example.org.'), false);
+  });
+
+  SHARED_HOSTS.forEach((host) => {
+    test(`a wildcard for ${host} is refused`, async () => {
+      assert.equal(await canStart(`*.${host}`, `someone.${host}`), false);
+      assert.equal(await canStart(`*.${host.toUpperCase()}.`, `someone.${host}`), false);
+      assert.equal(await canStart(`cms.example.org, *.${host}`, 'cms.example.org'), false);
+    });
+
+    test(`a name on ${host} and a name that only ends like it are accepted`, async () => {
+      assert.equal(await canStart(`our-org.${host}`, `our-org.${host}`), true);
+      assert.equal(await canStart(`*.our-org.${host}`, `cms.our-org.${host}`), true);
+      assert.equal(await canStart(`*.evil${host}`, `cms.evil${host}`), true);
+    });
+  });
+
   test('a subdomain of a shared host has to be named', async () => {
-    assert.equal(await canStart('*.github.io', 'someone.github.io'), false);
-    assert.equal(await canStart('*.Workers.dev.', 'someone.workers.dev'), false);
     assert.equal(await canStart('our-org.github.io', 'our-org.github.io'), true);
     assert.equal(await canStart('our-org.github.io', 'someone.github.io'), false);
     assert.equal(await canStart('*.our-org.workers.dev', 'cms.our-org.workers.dev'), true);
   });
 
+  test('a wildcard for a part of an IP address is refused', async () => {
+    assert.equal(await canStart('*.0.0.1', '127.0.0.1'), false);
+    assert.equal(await canStart('*.0.1', '127.0.0.1'), false);
+    assert.equal(await canStart('cms.example.org, *.0.0.1', 'cms.example.org'), false);
+    assert.equal(await canStart('127.0.0.1', '127.0.0.1'), true);
+    assert.equal(await canStart('*.123.example', 'cms.123.example'), true);
+    assert.equal(await canStart('*.example.123.org', 'cms.example.123.org'), true);
+  });
+
+  test('a lone dot does not hide the entries after it', async () => {
+    const attempts = [
+      ['.', ''],
+      ['., *', 'evil.example'],
+      ['., *.github.io', 'someone.github.io'],
+      ['., cms.example.org', 'cms.example.org'],
+      ['cms.example.org, .', 'cms.example.org'],
+    ];
+
+    const results = await Promise.all(
+      attempts.map(async ([ALLOWED_DOMAINS, hostname]) => {
+        const env = { ...ENV, ALLOWED_DOMAINS };
+
+        return [
+          await canStart(ALLOWED_DOMAINS, hostname),
+          (await refresh({ origin: `https://${hostname || 'evil.example'}`, env })).status,
+          (await readResult(await signIn(env))).status,
+        ];
+      }),
+    );
+
+    assert.deepEqual(
+      results,
+      attempts.map(() => [false, 403, 'error']),
+    );
+    assert.equal(github.mock.callCount(), 0);
+  });
+
+  test('the log quotes the invalid entry as it was written', async () => {
+    const log = mock.method(console, 'error', () => {});
+
+    await refresh({ env: { ...ENV, ALLOWED_DOMAINS: 'cms.example.org, .' } });
+    await refresh({ env: { ...ENV, ALLOWED_DOMAINS: '*.GitHub.io, *' } });
+    assert.deepEqual(
+      log.mock.calls.map(({ arguments: [message] }) => message),
+      ['"."', '"*.GitHub.io"'].map(
+        (entry) => `ALLOWED_DOMAINS has an invalid entry, so no site can sign in: ${entry}`,
+      ),
+    );
+  });
+
   test('one invalid entry closes the whole list', async () => {
     const entries = [
+      '.',
+      '..',
+      '*.github.io',
+      '*.0.0.1',
       '*',
       '*.*',
       '*.com',
