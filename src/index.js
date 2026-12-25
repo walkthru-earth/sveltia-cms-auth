@@ -4,9 +4,18 @@
  */
 const PROVIDER = 'github';
 /**
- * Pattern of the cookie that holds the CSRF token during the authorization flow.
+ * Name of the cookie that holds the CSRF token during the authorization flow. With the `__Host-`
+ * prefix, a browser refuses the cookie if another host, such as a sibling subdomain, tries to set
+ * it.
  */
-const CSRF_COOKIE_PATTERN = new RegExp(`\\bcsrf-token=${PROVIDER}_([0-9a-f]{32})\\b`);
+const CSRF_COOKIE_NAME = '__Host-csrf-token';
+
+/**
+ * Pattern of the CSRF cookie in the `Cookie` header. The name has to match as a whole.
+ */
+const CSRF_COOKIE_PATTERN = new RegExp(
+  `(?:^|;\\s*)${CSRF_COOKIE_NAME}=${PROVIDER}_([0-9a-f]{32})(?:;|$)`,
+);
 
 /**
  * OAuth scopes: the scope to request when the client doesn’t ask for one, and the scopes that may
@@ -203,7 +212,7 @@ const outputHTML = ({ provider = PROVIDER, token, refreshToken, error, errorCode
         // The page may contain an access token and a long-lived refresh token
         'Cache-Control': 'no-store',
         // Delete CSRF token
-        'Set-Cookie': `csrf-token=deleted; HttpOnly; Max-Age=0; Path=/; SameSite=Lax; Secure`,
+        'Set-Cookie': `${CSRF_COOKIE_NAME}=deleted; HttpOnly; Max-Age=0; Path=/; SameSite=Lax; Secure`,
       },
     },
   );
@@ -328,7 +337,7 @@ const handleAuth = async (request, env) => {
       // Cookie expires in 10 minutes; Use `SameSite=Lax` to make sure the cookie is sent by the
       // browser after redirect
       'Set-Cookie':
-        `csrf-token=${PROVIDER}_${csrfToken}; ` +
+        `${CSRF_COOKIE_NAME}=${PROVIDER}_${csrfToken}; ` +
         `HttpOnly; Path=/; Max-Age=600; SameSite=Lax; Secure`,
     },
   });

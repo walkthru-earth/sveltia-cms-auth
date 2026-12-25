@@ -300,13 +300,44 @@ describe('state', () => {
     assert.equal(github.mock.callCount(), 0);
   });
 
+  test('the cookie is locked to this host', async () => {
+    const response = await startAuth();
+    const { state } = getAuthorizeParams(response);
+    const [pair, ...attributes] = (response.headers.get('Set-Cookie') ?? '').split('; ');
+
+    assert.equal(pair, `__Host-csrf-token=github_${state}`);
+    assert.deepEqual(attributes.sort(), [
+      'HttpOnly',
+      'Max-Age=600',
+      'Path=/',
+      'SameSite=Lax',
+      'Secure',
+    ]);
+  });
+
+  test('a cookie with a similar name is ignored', async () => {
+    const state = 'a'.repeat(32);
+
+    const responses = await Promise.all(
+      ['csrf-token', 'x-csrf-token', 'x__Host-csrf-token'].map((name) =>
+        send(`/callback?code=c&state=${state}`, { headers: { Cookie: `${name}=github_${state}` } }),
+      ),
+    );
+
+    await Promise.all(
+      responses.map(async (response) =>
+        assert.equal((await readResult(response)).content.errorCode, 'CSRF_DETECTED'),
+      ),
+    );
+  });
+
   test('the cookie is removed after success and after failure', async () => {
     const responses = [await signIn(), await send('/callback?code=c&state=s')];
 
     responses.forEach((response) => {
       const cookie = response.headers.get('Set-Cookie') ?? '';
 
-      assert.match(cookie, /Max-Age=0/);
+      assert.match(cookie, /^__Host-csrf-token=deleted; .*Max-Age=0; Path=\/; .*Secure$/);
       assert.equal(response.headers.get('Cache-Control'), 'no-store');
     });
   });
