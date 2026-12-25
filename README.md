@@ -134,7 +134,7 @@ The owner follows this list once, by hand. No workflow deploys this Worker. The 
    - [ ] An account without write access can sign in, accept the fork, save an entry and choose Send for Review. A pull request from the fork opens. Close it after the test.
 
 7. **Switch the sites.** Set `base_url` of one site to the new address, finish the tests above, then switch the other sites. When every site on your list from step 4 works, clean up in this order.
-   - Revoke all user tokens in the settings of the old OAuth app. Do not skip this, because the GitHub docs do not say that deleting an app ends its tokens.
+   - Make sure the user tokens of the old OAuth app are revoked. Look for a control for this in the settings of the app. The GitHub docs do not describe one, so if there is none, ask each user to revoke the app under **Settings**, **Applications**, **Authorized OAuth Apps**. Do not skip this, because the GitHub docs do not say that deleting an app ends its tokens.
    - Delete the old OAuth app under **Advanced**, **Delete application**.
    - Retire the old worker with `pnpm wrangler delete --name <old worker name>`. This cannot be undone.
 
@@ -255,7 +255,7 @@ Follow the [setup guide](https://sveltiacms.app/en/docs/additions/setup). When i
 
 ### I’ve been using this authenticator with an OAuth app. How do I migrate to a GitHub App?
 
-Register and install a GitHub App as described in Step 2, with the same `<YOUR_WORKER_URL>/callback` redirect URI as the OAuth app, then replace the `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` environment variables with the GitHub App’s credentials. No changes to your CMS configuration are needed. Users will be asked to authorize the new app on their next sign-in. Once everything works, revoke all user tokens of the old OAuth app first, then delete the app.
+Register and install a GitHub App as described in Step 2, with the same `<YOUR_WORKER_URL>/callback` redirect URI as the OAuth app, then replace the `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` environment variables with the GitHub App’s credentials. No changes to your CMS configuration are needed. Users will be asked to authorize the new app on their next sign-in. Once everything works, make sure the user tokens of the old OAuth app are revoked, as in step 7 of [Deploy](#deploy), then delete the app.
 
 An OAuth app still works with this authenticator, and this fork needs one for Open Authoring. See [Deploy](#deploy).
 
