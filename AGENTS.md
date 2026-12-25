@@ -6,7 +6,15 @@ A Cloudflare Worker for GitHub sign in from a CMS page. This repo is a fork of `
 - Run the tests with `pnpm test` (`node --test`). Run the checks with `pnpm check`, which does not run the tests.
 - CI in `.github/workflows/ci.yml` runs the tests and the checks on every pull request and on `main`. It never deploys.
 - The list of sites that may sign in is `ALLOWED_DOMAINS` in `wrangler.toml`.
-- The Worker is not deployed. An agent must never deploy it, and must never create or change anything on Cloudflare or in GitHub settings.
+- An agent must never deploy the Worker, and must never create or change anything on Cloudflare or in GitHub settings.
+
+## State
+
+- As of 2026-12-25 the Worker is reviewed and not deployed. The owner deploys it by hand with the [README runbook](README.md#deploy), and it waits for the owner's fresh GitHub OAuth app.
+- The owner's open steps are in `walkthru-earth/opensensor-space-firmware` issue 333.
+- The old sign in worker is switched off and its repo is archived, so sign in on the admin page of `opensensor.space` is off until this Worker is live.
+- Draft pull request 14 on `walkthru-earth/opensensor-space` moves that admin page to Sveltia. It must stay a draft until this Worker is live and its `base_url` points here.
+- Work here goes through a branch, a pull request, a review by a different agent, a green `test` check and a squash merge.
 
 ## Ecosystem
 

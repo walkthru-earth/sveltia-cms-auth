@@ -40,7 +40,7 @@ Such a token ends after eight hours. Sveltia CMS then gets a new one through thi
 
 ## Deploy
 
-The owner follows this list once, by hand. No workflow deploys this Worker. The Worker name is `sveltia-cms-auth`, the same as in `wrangler.toml`. Every command names it, so no other Worker is touched. This is a new Worker with a new address, next to the old one, so nothing changes for the sites until step 7.
+The owner follows this list once, by hand. No workflow deploys this Worker. The Worker name is `sveltia-cms-auth`, the same as in `wrangler.toml`. Every command names it, so no other Worker is touched. This is a new Worker with a new address, separate from the old one, which is now switched off, so nothing changes for the sites until step 7.
 
 1. **Before you start.** Check out a commit of `main` that has been reviewed and has a green CI run. Then install, test, and sign in to the right Cloudflare account.
 
@@ -75,7 +75,7 @@ The owner follows this list once, by hand. No workflow deploys this Worker. The 
    | `GITHUB_HOSTNAME` | `github.com` | The host of a GitHub Enterprise Server |
    | `GITHUB_ALLOW_WORKFLOW_SCOPE` | off | Only the value `true` lets a site ask for the `workflow` scope on top of `public_repo` |
 
-4. **Check the allowed hosts.** `ALLOWED_DOMAINS` in `wrangler.toml` lists the sites that may sign in, separated by commas. Before you go on, write down every site that uses the old worker. The host of each one has to be in `ALLOWED_DOMAINS`. A site that breaks a rule below has to move to its own host or stop using sign in before the cleanup in step 7. A change to the list is a pull request, then a new deploy. A deploy replaces a value that you set only in the Cloudflare dashboard.
+4. **Check the allowed hosts.** `ALLOWED_DOMAINS` in `wrangler.toml` lists the sites that may sign in, separated by commas. Before you go on, write down every site that used the old worker, now switched off. The host of each one has to be in `ALLOWED_DOMAINS`. A site that breaks a rule below has to move to its own host or stop using sign in before the cleanup in step 7. A change to the list is a pull request, then a new deploy. A deploy replaces a value that you set only in the Cloudflare dashboard.
    - Write only the host name, like `cms.example.com`, without `https://`, a port or a path. Capital letters and one final dot are accepted.
    - `*.example.com` matches every subdomain, but not `example.com` itself. A `*` anywhere else is wrong, and so is a wildcard over a top level name, like `*.com`.
    - One wrong entry closes the whole list, and so does an empty list. Nobody can sign in then. The Worker log shows the first wrong entry in quotes.
@@ -136,9 +136,9 @@ The owner follows this list once, by hand. No workflow deploys this Worker. The 
 7. **Switch the sites.** Set `base_url` of one site to the new address, finish the tests above, then switch the other sites. When every site on your list from step 4 works, clean up in this order.
    - Make sure the user tokens of the old OAuth app are revoked. Look for a control for this in the settings of the app. The GitHub docs do not describe one, so if there is none, ask each user to revoke the app under **Settings**, **Applications**, **Authorized OAuth Apps**. Do not skip this, because the GitHub docs do not say that deleting an app ends its tokens.
    - Delete the old OAuth app under **Advanced**, **Delete application**.
-   - Retire the old worker with `pnpm wrangler delete --name <old worker name>`. This cannot be undone.
+   - Retire the old worker for good with `pnpm wrangler delete --name <old worker name>`. This cannot be undone.
 
-8. **If something goes wrong.** Until the cleanup in step 7 you can set the old `base_url` again. After that, prefer to fix the new Worker, or [take sign in offline](#take-sign-in-offline).
+8. **If something goes wrong.** If the old worker still runs, you can set the old `base_url` again until the cleanup in step 7. If it is switched off, as it is now, or after the cleanup, fix the new Worker or [take sign in offline](#take-sign-in-offline).
 
 ### Take sign in offline
 
@@ -251,7 +251,7 @@ Commit the change. Once deployed, you can sign into Sveltia CMS remotely with Gi
 
 ### How do I move to Sveltia CMS Additions?
 
-Follow the [setup guide](https://sveltiacms.app/en/docs/additions/setup). When it comes to the CMS configuration, add `auth_type: additions` under `backend`, and replace `base_url` with the URL of the new Worker. The setup wizard then registers a new GitHub App; the one you registered for this authenticator isn’t reused. GitHub sign-in doesn’t create accounts by itself, so [add your users](https://sveltiacms.app/en/docs/additions/users) with their GitHub usernames on the Administration page, or let the members of a GitHub organization in with a sign-up rule. Users then sign in again, through the service. Once everything works, you can delete this authenticator’s Worker and its GitHub App, which also revokes the tokens the app issued.
+Follow the [setup guide](https://sveltiacms.app/en/docs/additions/setup). When it comes to the CMS configuration, add `auth_type: additions` under `backend`, and replace `base_url` with the URL of the new Worker. The setup wizard then registers a new GitHub App; the one you registered for this authenticator isn’t reused. GitHub sign-in doesn’t create accounts by itself, so [add your users](https://sveltiacms.app/en/docs/additions/users) with their GitHub usernames on the Administration page, or let the members of a GitHub organization in with a sign-up rule. Users then sign in again, through the service. Once everything works, you can delete this authenticator’s Worker and its GitHub App. Before you delete the app, make sure the user tokens it issued are revoked. Each user can revoke the app under **Settings**, **Applications**, **Authorized GitHub Apps**.
 
 ### I’ve been using this authenticator with an OAuth app. How do I migrate to a GitHub App?
 
