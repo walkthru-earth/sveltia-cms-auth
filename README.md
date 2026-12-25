@@ -6,9 +6,9 @@ This is the [walkthru.earth](https://walkthru.earth) fork of [sveltia/sveltia-cm
 
 What is different from upstream.
 
-- `ALLOWED_DOMAINS` is required. If it is empty, or one entry is wrong, nobody can sign in. The Worker log shows the wrong entry.
+- `ALLOWED_DOMAINS` is required. If it is empty, or one entry is wrong, nobody can sign in. The Worker log shows the first wrong entry in quotes.
 - A wildcard is only allowed as the first part of a host name, like `*.example.com`.
-- A wildcard for some well known shared hosts, like `*.github.io`, is refused.
+- A wildcard for some well known shared hosts, like `*.github.io`, is refused. So is a wildcard for a part of an IP address, like `*.0.0.1`.
 - A token goes only to an allowed site on `https://`. Only `localhost` may use `http://`.
 - The Worker asks GitHub for the `public_repo` scope only. It leaves out `repo` and `user`. The `workflow` scope is off by default.
 - The Worker tells GitHub its own callback URL, `https://<worker host>/callback`.
@@ -21,7 +21,7 @@ What is different from upstream.
 
 1. Register the callback URL `https://<worker host>/callback` in the GitHub OAuth app. Turn off wildcard matching for it.
 2. Run `pnpm install`.
-3. Write the host names of your sites in `ALLOWED_DOMAINS` in `wrangler.toml`. A deploy replaces a value that you set only in the Cloudflare dashboard. List only sites where you trust every page, because each page on the host can ask for a token. Never list a wildcard for a host where strangers can get a subdomain, such as `*.github.io`, `*.workers.dev` or a public suffix like `*.co.uk`. Their sites would get tokens. The Worker refuses the most common ones, but it does not know all of them. Use the full host name instead, for example `our-org.github.io`.
+3. Write the host names of your sites in `ALLOWED_DOMAINS` in `wrangler.toml`. A deploy replaces a value that you set only in the Cloudflare dashboard. List only sites where you trust every page, because each page on the host can ask for a token. Never list a wildcard for a host where strangers can get a subdomain, such as `*.github.io`, `*.workers.dev` or a public suffix like `*.co.uk`. Their sites would get tokens. The Worker refuses the most common ones, but it does not know all of them. Use the full host name instead, for example `our-org.github.io`. Capital letters and one final dot in an entry are accepted, so `CMS.Example.org.` means `cms.example.org`. The `site_id` that the CMS sends is compared strictly. It has to be in lower case and without a final dot.
 4. Add the secrets. Use the same Worker name in every command.
 
    ```bash
@@ -52,7 +52,7 @@ These steps keep the address of the existing Worker, so the `base_url` of each s
    pnpm wrangler deploy --name <existing worker name>
    ```
 
-7. Sign in on every site from step 1. If one fails, prefer to fix the new Worker, or take sign in offline until it is fixed. `pnpm wrangler rollback --name <existing worker name>` brings back the old code, so use it only when you know that the old code is safe.
+7. Sign in on every site from step 1. If one fails, prefer to fix the new Worker, or take sign in offline until it is fixed. To do that, the owner sets `ALLOWED_DOMAINS = ""` in `wrangler.toml` and deploys again with the command from step 6. With an empty list the Worker refuses every new sign-in, every sign-in that has already started and every token renewal. It does not revoke tokens that people already have. `pnpm wrangler rollback --name <existing worker name>` brings back the old code, so use it only when you know that the old code is safe.
 8. When all sites work, remove the old secrets and the old callback URL.
 9. If you also moved to a new OAuth app, delete the old app or revoke all its user tokens. Its tokens stay valid until then.
 
@@ -75,11 +75,17 @@ Open Authoring needs `publish_mode: editorial_workflow`. Decap CMS stops with an
 
 ### Tokens that expire
 
-GitHub sends a refresh token only if short lived tokens are switched on in the settings of the OAuth app. Such a token ends after eight hours. Sveltia CMS then gets a new one through this Worker. Decap CMS 3.20.0 does not renew GitHub tokens, so its users sign in again.
+An OAuth app that is registered on GitHub.com on or after January 5, 2027 [supports only tokens that expire](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#expiring-access-tokens). For an app registered before that date, GitHub sends a refresh token only if tokens that expire are switched on in the settings of the app.
 
-The rest of this file is from upstream.
+Such a token ends after eight hours. Sveltia CMS then gets a new one through this Worker. Decap CMS 3.20.0 does not renew GitHub tokens, so its users sign in again. With an app registered on or after January 5, 2027, every Decap CMS user of this Worker has to sign in again after eight hours, and no setting turns that off.
+
+## Deploy
+
+The owner deploys by hand with `wrangler deploy`, from a checked out commit that has been reviewed. No workflow deploys this Worker.
 
 ## About the authenticator
+
+This section and the rest of this file are from upstream, with small changes for this fork.
 
 This simple [Cloudflare Workers](https://workers.cloudflare.com/) script allows [Sveltia CMS](https://sveltiacms.app/en/) users to authenticate with GitHub through a [GitHub App](https://docs.github.com/en/apps/creating-github-apps/about-creating-github-apps/about-creating-github-apps).
 
@@ -119,11 +125,7 @@ Unlike an OAuth app, a GitHub App only gets access to the repositories it’s in
 
 ### Step 1. Deploy this project to Cloudflare Workers
 
-Sign up with Cloudflare, and click the button below to start deploying.
-
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/sveltia/sveltia-cms-auth)
-
-Alternatively, you can clone the project and run [`wrangler deploy`](https://developers.cloudflare.com/workers/wrangler/commands/#deploy) locally.
+Sign up with Cloudflare, then follow [Deploy](#deploy) above.
 
 Once deployed, open your Cloudflare Workers dashboard, select the `sveltia-cms-auth` service, then the Worker URL (`https://sveltia-cms-auth.<SUBDOMAIN>.workers.dev`) will be displayed. Copy it for Step 2. It will also be used in Step 4.
 
