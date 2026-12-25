@@ -340,6 +340,19 @@ describe('popup page', () => {
     assert.equal(sent.length, 2);
   });
 
+  test('no response cuts the popup off from the CMS', async () => {
+    const responses = [
+      await startAuth(),
+      await startAuth({ site_id: 'evil.example' }),
+      await signIn(),
+      await send('/callback?code=c&state=s'),
+    ];
+
+    responses.forEach(({ headers }) => {
+      assert.equal(headers.get('Cross-Origin-Opener-Policy'), null);
+    });
+  });
+
   test('only its own script may run, and not in a frame', async () => {
     const responses = [await signIn(), await signIn()];
     const policies = responses.map(({ headers }) => headers.get('Content-Security-Policy') ?? '');
@@ -351,7 +364,6 @@ describe('popup page', () => {
     assert.notEqual(policies[0], policies[1]);
     assert.equal(responses[0].headers.get('Referrer-Policy'), 'no-referrer');
     assert.equal(responses[0].headers.get('X-Content-Type-Options'), 'nosniff');
-    assert.equal(responses[0].headers.get('Cross-Origin-Opener-Policy'), null);
   });
 });
 

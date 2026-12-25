@@ -38,7 +38,10 @@ backend:
   base_url: https://<worker host>
   open_authoring: true
   auth_scope: public_repo
+publish_mode: editorial_workflow
 ```
+
+Open Authoring needs `publish_mode: editorial_workflow`. Decap CMS stops with an error without it.
 
 `auth_endpoint` is not needed. Both CMSs use `/auth` by default.
 
