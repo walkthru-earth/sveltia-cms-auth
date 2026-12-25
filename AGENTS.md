@@ -4,6 +4,7 @@ A Cloudflare Worker for GitHub sign in from a CMS page. This repo is a fork of `
 
 - The code is `src/index.js` and the tests are `test/index.test.js`.
 - Run the tests with `pnpm test` (`node --test`). Run the checks with `pnpm check`, which does not run the tests.
+- CI in `.github/workflows/ci.yml` runs the tests and the checks on every pull request and on `main`. It never deploys.
 - The list of sites that may sign in is `ALLOWED_DOMAINS` in `wrangler.toml`.
 - The Worker is not deployed. An agent must never deploy it, and must never create or change anything on Cloudflare or in GitHub settings.
 
