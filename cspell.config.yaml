@@ -15,28 +15,21 @@ useGitignore: true
 ignorePaths:
   - pnpm-lock.yaml
 words:
-  - Backblaze
   - cooldown
-  - opensensor
-  - walkthru
   - CVEs
-  - datestamp
   - Decap
   - esbuild
-  - gsutil
+  - firebaseapp
+  - GHSA
+  - Ghsas
   - hostnames
   - jsdoc
   - kyoshino
+  - nosniff
   - PKCE
-  - presign
-  - presigned
-  - presigner
-  - rscc
-  - rscd
-  - rsce
-  - rscl
-  - rsct
   - singleline
   - Sveltia
   - undici
+  - unrs
+  - walkthru
   - workerd
