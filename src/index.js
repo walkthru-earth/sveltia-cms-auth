@@ -164,10 +164,11 @@ const outputHTML = ({ provider = PROVIDER, token, refreshToken, error, errorCode
   const content = error ? { provider, error, errorCode } : { provider, token, refreshToken };
   const handshake = `authorizing:${provider}`;
   const message = `authorization:${provider}:${state}:${JSON.stringify(content)}`;
+  const nonce = globalThis.crypto.randomUUID();
 
   return new Response(
     `
-      <!doctype html><html><body><script>
+      <!doctype html><html><body><script nonce="${nonce}">
         (() => {
           const trustedPatterns = ${serialize(getDomainPatterns(env.ALLOWED_DOMAINS))};
           const hasToken = ${serialize(!!token)};
@@ -187,8 +188,8 @@ const outputHTML = ({ provider = PROVIDER, token, refreshToken, error, errorCode
             }
           };
 
-          window.addEventListener('message', ({ data, origin }) => {
-            if (data !== handshake) {
+          window.addEventListener('message', ({ data, origin, source }) => {
+            if (source !== window.opener || data !== handshake) {
               return;
             }
 
@@ -211,6 +212,14 @@ const outputHTML = ({ provider = PROVIDER, token, refreshToken, error, errorCode
         'Content-Type': 'text/html;charset=UTF-8',
         // The page may contain an access token and a long-lived refresh token
         'Cache-Control': 'no-store',
+        // Run no script but the one above, and never show the page in a frame. Don’t add a
+        // `Cross-Origin-Opener-Policy` header, which would cut the popup off from the CMS
+        'Content-Security-Policy':
+          `default-src 'none'; script-src 'nonce-${nonce}'; base-uri 'none'; ` +
+          `form-action 'none'; frame-ancestors 'none'`,
+        // The page URL contains the authorization code
+        'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff',
         // Delete CSRF token
         'Set-Cookie': `${CSRF_COOKIE_NAME}=deleted; HttpOnly; Max-Age=0; Path=/; SameSite=Lax; Secure`,
       },

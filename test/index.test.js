@@ -271,6 +271,31 @@ describe('sign-in', () => {
   });
 });
 
+describe('popup page', () => {
+  test('a message from a window other than the opener is ignored', async () => {
+    const { sent, receive } = await runPopup(await signIn());
+
+    receive({ source: {} });
+    assert.equal(sent.length, 1);
+    receive({});
+    assert.equal(sent.length, 2);
+  });
+
+  test('only its own script may run, and not in a frame', async () => {
+    const responses = [await signIn(), await signIn()];
+    const policies = responses.map(({ headers }) => headers.get('Content-Security-Policy') ?? '');
+    const html = await responses[0].text();
+    const [, nonce] = html.match(/<script nonce="([\w-]{36})">/) ?? [];
+
+    assert.ok(policies[0].includes(`default-src 'none'; script-src 'nonce-${nonce}';`));
+    assert.ok(policies[0].includes(`frame-ancestors 'none'`));
+    assert.notEqual(policies[0], policies[1]);
+    assert.equal(responses[0].headers.get('Referrer-Policy'), 'no-referrer');
+    assert.equal(responses[0].headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.equal(responses[0].headers.get('Cross-Origin-Opener-Policy'), null);
+  });
+});
+
 describe('state', () => {
   test('each sign-in has a new state', async () => {
     const states = await Promise.all(
