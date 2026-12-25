@@ -55,6 +55,7 @@ The owner follows this list once, by hand. No workflow deploys this Worker. The 
    Find the subdomain of the account in the Cloudflare dashboard under **Workers & Pages**. `<worker host>` below is [`sveltia-cms-auth.<account subdomain>.workers.dev`](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/).
 
 2. **Create a fresh GitHub OAuth app.** It must be an OAuth app and not a GitHub App, because Open Authoring does not work with a GitHub App. Do not reuse the app of the old sign in worker. In the settings of the organization, open **Developer settings**, **OAuth apps**, **New OAuth App** ([GitHub guide](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)).
+   - **Application name** is any name that people will recognize on the consent screen. **Homepage URL** is the address of your site, for example `https://opensensor.space`. Both are public.
    - **Authorization callback URL** is exactly `https://<worker host>/callback`. Keep [wildcard matching](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#redirect-urls) off for it.
    - **Expire user access tokens** stays on. See [Tokens that expire](#tokens-that-expire) for the rule from January 5, 2027.
    - **Enable Device Flow** stays off.
@@ -74,9 +75,9 @@ The owner follows this list once, by hand. No workflow deploys this Worker. The 
    | `GITHUB_HOSTNAME` | `github.com` | The host of a GitHub Enterprise Server |
    | `GITHUB_ALLOW_WORKFLOW_SCOPE` | off | Only the value `true` lets a site ask for the `workflow` scope on top of `public_repo` |
 
-4. **Check the allowed hosts.** `ALLOWED_DOMAINS` in `wrangler.toml` lists the sites that may sign in, separated by commas. A change to it is a pull request, then a new deploy. A deploy replaces a value that you set only in the Cloudflare dashboard.
+4. **Check the allowed hosts.** `ALLOWED_DOMAINS` in `wrangler.toml` lists the sites that may sign in, separated by commas. Before you go on, write down every site that uses the old worker. The host of each one has to be in `ALLOWED_DOMAINS`. A site that breaks a rule below has to move to its own host or stop using sign in before the cleanup in step 7. A change to the list is a pull request, then a new deploy. A deploy replaces a value that you set only in the Cloudflare dashboard.
    - Write only the host name, like `cms.example.com`, without `https://`, a port or a path. Capital letters and one final dot are accepted.
-   - `*.example.com` matches every subdomain, but not `example.com` itself. A `*` anywhere else is wrong.
+   - `*.example.com` matches every subdomain, but not `example.com` itself. A `*` anywhere else is wrong, and so is a wildcard over a top level name, like `*.com`.
    - One wrong entry closes the whole list, and so does an empty list. Nobody can sign in then. The Worker log shows the first wrong entry in quotes.
    - A wildcard for a well known shared host, like `*.github.io`, or for a part of an IP address is refused. The Worker does not know every shared host, so never list a wildcard for a host where strangers can get a subdomain.
    - Never list a host that serves many unrelated sites under paths. Every page on a listed host can ask for a token, so list only hosts where you trust every page.
@@ -132,8 +133,9 @@ The owner follows this list once, by hand. No workflow deploys this Worker. The 
    - [ ] The token is renewed. Wait eight hours, or in the browser tools change one character of `token` in the local storage entry `sveltia-cms.user` and reload the page. The network list shows a `POST` to `/auth` with `200`, and you stay signed in.
    - [ ] An account without write access can sign in, accept the fork, save an entry and choose Send for Review. A pull request from the fork opens. Close it after the test.
 
-7. **Switch the sites.** Set `base_url` of one site to the new address, finish the tests above, then switch the other sites. When every site works, clean up.
-   - Delete the old OAuth app in its settings under **Advanced**, **Delete application**, or revoke all its user tokens. Its tokens stay valid until then.
+7. **Switch the sites.** Set `base_url` of one site to the new address, finish the tests above, then switch the other sites. When every site on your list from step 4 works, clean up in this order.
+   - Revoke all user tokens in the settings of the old OAuth app. Do not skip this, because the GitHub docs do not say that deleting an app ends its tokens.
+   - Delete the old OAuth app under **Advanced**, **Delete application**.
    - Retire the old worker with `pnpm wrangler delete --name <old worker name>`. This cannot be undone.
 
 8. **If something goes wrong.** Until the cleanup in step 7 you can set the old `base_url` again. After that, prefer to fix the new Worker, or [take sign in offline](#take-sign-in-offline).
@@ -142,7 +144,7 @@ The owner follows this list once, by hand. No workflow deploys this Worker. The 
 
 Set `ALLOWED_DOMAINS = ""` in `wrangler.toml` and run the deploy command from step 5 again. In an emergency the owner may do this before the pull request is merged. The Worker then refuses every new sign-in, every sign-in that has already started and every token renewal. It does not revoke tokens that people already have.
 
-`pnpm wrangler rollback --name sveltia-cms-auth` brings back the code of an earlier version, so use it only when you know that the old code is safe. After the first deploy there is no earlier version that can sign people in.
+Do not use a rollback to take sign in offline. `pnpm wrangler rollback --name sveltia-cms-auth` makes an earlier [version](https://developers.cloudflare.com/workers/versions-and-deployments/#versions) live again, and a version holds the variables as well as the code. So it also brings back the `ALLOWED_DOMAINS` of that version, which can turn sign in on again or allow a host that you removed. Roll back only when you know that the old version is safe, and check the list right after. Look at `ALLOWED_DOMAINS` in the settings of the Worker in the Cloudflare dashboard, and repeat request A from step 6 with each host that you removed. It must be refused as in B. After the first deploy there is no earlier version that can sign people in.
 
 ## About the authenticator
 
@@ -253,7 +255,7 @@ Follow the [setup guide](https://sveltiacms.app/en/docs/additions/setup). When i
 
 ### I’ve been using this authenticator with an OAuth app. How do I migrate to a GitHub App?
 
-Register and install a GitHub App as described in Step 2, with the same `<YOUR_WORKER_URL>/callback` redirect URI as the OAuth app, then replace the `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` environment variables with the GitHub App’s credentials. No changes to your CMS configuration are needed. Users will be asked to authorize the new app on their next sign-in. Once everything works, you can delete the old OAuth app, which also revokes the tokens it issued.
+Register and install a GitHub App as described in Step 2, with the same `<YOUR_WORKER_URL>/callback` redirect URI as the OAuth app, then replace the `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` environment variables with the GitHub App’s credentials. No changes to your CMS configuration are needed. Users will be asked to authorize the new app on their next sign-in. Once everything works, revoke all user tokens of the old OAuth app first, then delete the app.
 
 An OAuth app still works with this authenticator, and this fork needs one for Open Authoring. See [Deploy](#deploy).
 
