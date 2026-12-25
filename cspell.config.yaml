@@ -26,8 +26,10 @@ words:
   - jsdoc
   - kyoshino
   - nosniff
+  - opensensor
   - PKCE
   - singleline
+  - STAC
   - Sveltia
   - undici
   - unrs
