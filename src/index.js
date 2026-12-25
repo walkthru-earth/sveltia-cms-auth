@@ -294,6 +294,14 @@ const requestToken = async (params, env) => {
 };
 
 /**
+ * Get the URL GitHub sends the user back to. When it’s left out, GitHub uses the first callback URL
+ * of the app, which is the wrong one if the app also serves another Worker.
+ * @param {string} url - URL of the current request.
+ * @returns {string} Callback URL, which has to be registered in the app.
+ */
+const getRedirectURI = (url) => new URL('/callback', url).href;
+
+/**
  * Handle the `auth` method, which is the first request in the authorization flow.
  * @param {Request} request - HTTP request.
  * @param {{ [key: string]: string }} env - Environment variables.
@@ -337,6 +345,7 @@ const handleAuth = async (request, env) => {
 
   const params = new URLSearchParams({
     client_id: GITHUB_CLIENT_ID,
+    redirect_uri: getRedirectURI(url),
     scope,
     state: csrfToken,
   });
@@ -381,7 +390,7 @@ const handleCallback = async (request, env) => {
     return outputError('MISCONFIGURED_CLIENT', env);
   }
 
-  const response = await requestToken({ code }, env);
+  const response = await requestToken({ code, redirect_uri: getRedirectURI(url) }, env);
 
   if (!response) {
     return outputError('TOKEN_REQUEST_FAILED', env);

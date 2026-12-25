@@ -219,6 +219,14 @@ describe('sign-in', () => {
     assert.equal(JSON.parse(String(init?.body)).code, 'good-code');
   });
 
+  test('GitHub is told to come back to this worker', async () => {
+    const uri = `${WORKER}/callback`;
+
+    assert.equal(getAuthorizeParams(await startAuth()).redirect_uri, uri);
+    await signIn();
+    assert.equal(JSON.parse(String(github.mock.calls[0].arguments[1]?.body)).redirect_uri, uri);
+  });
+
   test('an origin that is not listed gets nothing', async () => {
     await assertWithheld(await signIn(), [
       EVIL,
