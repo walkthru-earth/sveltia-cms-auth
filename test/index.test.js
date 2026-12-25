@@ -228,7 +228,19 @@ describe('sign-in', () => {
       'https://evil-cms.example.org',
       'https://example.net',
       'https://cmsxexample.org',
+      'http://cms.example.org',
     ]);
+  });
+
+  test('localhost may use plain HTTP when it is listed', async () => {
+    const env = { ...ENV, ALLOWED_DOMAINS: 'cms.example.org, localhost' };
+    const origin = 'http://localhost:5173';
+    const { sent, receive } = await runPopup(await signIn(env));
+
+    receive({ origin });
+    assert.equal(sent[1].target, origin);
+    assert.equal((await refresh({ origin, env })).status, 200);
+    await assertWithheld(await signIn(), [origin]);
   });
 
   test('a site that is not listed cannot start a sign-in', async () => {
@@ -317,7 +329,9 @@ describe('refresh', () => {
   });
 
   test('other origins are refused before GitHub is asked', async () => {
-    const responses = await Promise.all([EVIL, 'null', null].map((origin) => refresh({ origin })));
+    const responses = await Promise.all(
+      [EVIL, 'http://cms.example.org', 'null', null].map((origin) => refresh({ origin })),
+    );
 
     responses.forEach((response) => {
       assert.equal(response.status, 403);

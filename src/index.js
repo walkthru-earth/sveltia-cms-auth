@@ -110,6 +110,26 @@ const isAllowedHostname = (hostname, patterns) =>
   patterns.some((pattern) => new RegExp(pattern).test(hostname));
 
 /**
+ * Check whether the given origin may receive a token. It has to use HTTPS, because anyone on the
+ * network can serve a page for an allowed hostname over plain HTTP. `localhost` is the exception.
+ * The same check is in the client-side script embedded in {@link outputHTML}.
+ * @param {string} origin - Origin to check. An opaque origin (`null`) is never allowed.
+ * @param {string[]} patterns - Regular expression sources from {@link getDomainPatterns}.
+ * @returns {boolean} Result.
+ */
+const isAllowedOrigin = (origin, patterns) => {
+  try {
+    const { protocol, hostname } = new URL(origin);
+
+    return (
+      (protocol === 'https:' || hostname === 'localhost') && isAllowedHostname(hostname, patterns)
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
  * Serialize the given value for safe embedding in an inline `<script>` block.
  * @param {string | boolean | string[]} value - Value to be serialized.
  * @returns {string} JavaScript literal.
@@ -147,9 +167,12 @@ const outputHTML = ({ provider = PROVIDER, token, refreshToken, error, errorCode
 
           const isTrusted = (origin) => {
             try {
-              const { hostname } = new URL(origin);
+              const { protocol, hostname } = new URL(origin);
 
-              return trustedPatterns.some((pattern) => new RegExp(pattern).test(hostname));
+              return (
+                (protocol === 'https:' || hostname === 'localhost') &&
+                trustedPatterns.some((pattern) => new RegExp(pattern).test(hostname))
+              );
             } catch {
               return false;
             }
@@ -374,21 +397,7 @@ const handleCallback = async (request, env) => {
 const getCorsHeaders = (request, env) => {
   const origin = request.headers.get('Origin');
 
-  if (!origin) {
-    return undefined;
-  }
-
-  const domainPatterns = getDomainPatterns(env.ALLOWED_DOMAINS);
-  let hostname = '';
-
-  try {
-    ({ hostname } = new URL(origin));
-  } catch {
-    //
-  }
-
-  // An opaque origin (`null`) leaves the hostname empty
-  if (!hostname || !isAllowedHostname(hostname, domainPatterns)) {
+  if (!origin || !isAllowedOrigin(origin, getDomainPatterns(env.ALLOWED_DOMAINS))) {
     return undefined;
   }
 
