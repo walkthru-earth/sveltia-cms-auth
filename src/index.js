@@ -18,8 +18,7 @@ const CSRF_COOKIE_PATTERN = new RegExp(
 );
 
 /**
- * OAuth scopes: the scope to request when the client doesn’t ask for one, and the scopes that may
- * be requested.
+ * OAuth scope that is always requested.
  *
  * Scopes only apply to an OAuth app. A GitHub App ignores the `scope` parameter, and its token is
  * limited to the permissions configured for the app and the repositories it’s installed on, so this
@@ -34,10 +33,7 @@ const CSRF_COOKIE_PATTERN = new RegExp(
  * `GITHUB_ALLOW_WORKFLOW_SCOPE` environment variable is `true`: see {@link getScope}.
  * @see https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps
  */
-const GITHUB_SCOPES = {
-  default: 'public_repo',
-  allowed: ['public_repo'],
-};
+const GITHUB_SCOPE = 'public_repo';
 
 /**
  * Work out the OAuth scope to request from GitHub.
@@ -47,28 +43,24 @@ const GITHUB_SCOPES = {
  * @returns {string} Scope to request.
  */
 const getScope = (requested, env) => {
-  const { default: fallback, allowed } = GITHUB_SCOPES;
-  let scopes = (requested ?? '').split(/[\s,]+/).filter(Boolean);
-  const allowWorkflow = env.GITHUB_ALLOW_WORKFLOW_SCOPE === 'true';
+  if (!(requested ?? '').split(/[\s,]+/).includes('workflow')) {
+    return GITHUB_SCOPE;
+  }
 
   // The `workflow` scope lets a token change GitHub Actions workflows in every repository the user
   // can push to, so it takes the operator’s consent as well as the site’s
-  if (!allowWorkflow && scopes.includes('workflow')) {
-    // eslint-disable-next-line no-console
-    console.warn(
-      'Ignoring the "workflow" scope. With an OAuth app, set ' +
-        'GITHUB_ALLOW_WORKFLOW_SCOPE to "true" to allow it. A GitHub App ignores scopes; grant ' +
-        'the Workflows permission instead.',
-    );
-
-    scopes = scopes.filter((scope) => scope !== 'workflow');
+  if (env.GITHUB_ALLOW_WORKFLOW_SCOPE === 'true') {
+    return `${GITHUB_SCOPE},workflow`;
   }
 
-  scopes = scopes.filter(
-    (scope) => allowed.includes(scope) || (allowWorkflow && scope === 'workflow'),
+  // eslint-disable-next-line no-console
+  console.warn(
+    'Ignoring the "workflow" scope. With an OAuth app, set ' +
+      'GITHUB_ALLOW_WORKFLOW_SCOPE to "true" to allow it. A GitHub App ignores scopes; grant ' +
+      'the Workflows permission instead.',
   );
 
-  return scopes.join(',') || fallback;
+  return GITHUB_SCOPE;
 };
 
 /**
@@ -80,21 +72,39 @@ const getScope = (requested, env) => {
 const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
+ * Pattern of a valid `ALLOWED_DOMAINS` entry: a hostname, or `*.` followed by a hostname that has
+ * at least two labels. Anything else, such as `*`, `*example.com`, a URL or a port, is a mistake.
+ */
+const DOMAIN_ENTRY_PATTERN =
+  /^(?:\*\.(?=[^.]+\.))?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/;
+
+/**
  * Convert the `ALLOWED_DOMAINS` environment variable into a list of anchored regular expression
  * sources. The sources are used both here and in the client-side script embedded in
  * {@link outputHTML}, so a hostname is matched by the exact same rules on either side.
- * @param {string} [allowedDomains] - Comma-separated list of hostnames, which may contain a
- * wildcard (`*`).
- * @returns {string[]} Regular expression sources. Empty if the variable is not configured, which
- * means that no site is allowed.
+ * @param {string} [allowedDomains] - Comma-separated list of hostnames. An entry may start with a
+ * wildcard label (`*.`).
+ * @returns {string[]} Regular expression sources. Empty if the variable is not configured or if any
+ * entry is invalid, which means that no site is allowed.
  */
-const getDomainPatterns = (allowedDomains) =>
-  (allowedDomains ?? '')
+const getDomainPatterns = (allowedDomains) => {
+  const entries = (allowedDomains ?? '')
     .split(/,/)
     .map((str) => str.trim())
-    .filter(Boolean)
-    // Escape the input, then replace a wildcard for regex
-    .map((str) => `^${escapeRegExp(str).replaceAll('\\*', '.+')}$`);
+    .filter(Boolean);
+
+  const invalidEntry = entries.find((str) => !DOMAIN_ENTRY_PATTERN.test(str));
+
+  if (invalidEntry) {
+    // eslint-disable-next-line no-console
+    console.error(`ALLOWED_DOMAINS has an invalid entry, so no site can sign in: ${invalidEntry}`);
+
+    return [];
+  }
+
+  // Escape the input, then replace a wildcard for regex
+  return entries.map((str) => `^${escapeRegExp(str).replace('\\*', '.+')}$`);
+};
 
 /**
  * Check whether the given hostname matches any of the allowed domain patterns.
@@ -313,7 +323,7 @@ const handleAuth = async (request, env) => {
   const { ALLOWED_DOMAINS, GITHUB_CLIENT_ID, GITHUB_HOSTNAME = 'github.com' } = env;
   const domainPatterns = getDomainPatterns(ALLOWED_DOMAINS);
 
-  if (!domainPatterns.length) {
+  if (!ALLOWED_DOMAINS) {
     // eslint-disable-next-line no-console
     console.error('ALLOWED_DOMAINS is not set, so no site can sign in.');
   }
@@ -364,6 +374,11 @@ const handleCallback = async (request, env) => {
   const { searchParams } = new URL(url);
   const { code, state } = Object.fromEntries(searchParams);
   const [, csrfToken] = headers.get('Cookie')?.match(CSRF_COOKIE_PATTERN) ?? [];
+
+  // Without an allowed site, nobody could receive the token, so don’t even request it
+  if (!getDomainPatterns(env.ALLOWED_DOMAINS).length) {
+    return outputError('UNSUPPORTED_DOMAIN', env);
+  }
 
   if (!code || !state) {
     return outputError('AUTH_CODE_REQUEST_FAILED', env);

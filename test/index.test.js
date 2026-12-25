@@ -192,16 +192,76 @@ describe('without ALLOWED_DOMAINS', () => {
     );
   });
 
-  test('the popup gives the token to nobody', async () => {
+  test('no token is requested for a sign-in that has already started', async () => {
     const responses = await Promise.all(EMPTY_LISTS.map((env) => signIn(env)));
 
-    await Promise.all(responses.map((response) => assertWithheld(response, [SITE, EVIL])));
+    await Promise.all(
+      responses.map(async (response) =>
+        assert.equal((await readResult(response)).content.errorCode, 'UNSUPPORTED_DOMAIN'),
+      ),
+    );
+    assert.equal(github.mock.callCount(), 0);
   });
 
   test('nobody can renew a token', async () => {
     const responses = await Promise.all(EMPTY_LISTS.map((env) => refresh({ env })));
 
     responses.forEach(({ status }) => assert.equal(status, 403));
+    assert.equal(github.mock.callCount(), 0);
+  });
+});
+
+describe('ALLOWED_DOMAINS entries', () => {
+  /**
+   * Check whether a site can start a sign-in.
+   * @param {string} ALLOWED_DOMAINS - List of hostnames.
+   * @param {string} hostname - Hostname of the site.
+   * @returns {Promise<boolean>} Result.
+   */
+  const canStart = async (ALLOWED_DOMAINS, hostname) =>
+    (await startAuth({ site_id: hostname }, { ...ENV, ALLOWED_DOMAINS })).status === 302;
+
+  test('a wildcard stands for whole labels', async () => {
+    const list = '*.example.com';
+
+    assert.equal(await canStart(list, 'www.example.com'), true);
+    assert.equal(await canStart(list, 'docs.api.example.com'), true);
+    assert.equal(await canStart(list, 'example.com'), false);
+    assert.equal(await canStart(list, 'my-example.com'), false);
+    assert.equal(await canStart(list, 'www.example.com.evil.example'), false);
+  });
+
+  test('one invalid entry closes the whole list', async () => {
+    const entries = [
+      '*',
+      '*.*',
+      '*.com',
+      '*example.org',
+      'cms*.example.org',
+      'cms.*.org',
+      'cms.example.*',
+      '*.*.example.org',
+      '.example.org',
+      'https://cms.example.org',
+      'cms.example.org:443',
+      'cms.example.org/',
+      'cms.example.org other.example.org',
+    ];
+
+    const results = await Promise.all(
+      entries.map(async (entry) => {
+        const ALLOWED_DOMAINS = `cms.example.org, ${entry}`;
+        const env = { ...ENV, ALLOWED_DOMAINS };
+
+        return [
+          await canStart(ALLOWED_DOMAINS, 'cms.example.org'),
+          (await refresh({ env })).status,
+          (await readResult(await signIn(env))).status,
+        ];
+      }),
+    );
+
+    results.forEach((result) => assert.deepEqual(result, [false, 403, 'error']));
     assert.equal(github.mock.callCount(), 0);
   });
 });
@@ -323,6 +383,9 @@ describe('scope', () => {
     const allow = { GITHUB_ALLOW_WORKFLOW_SCOPE: 'true' };
 
     assert.equal(await getRequestedScope(scope, allow), 'public_repo,workflow');
+    assert.equal(await getRequestedScope('repo,workflow,user', allow), 'public_repo,workflow');
+    assert.equal(await getRequestedScope('workflow', allow), 'public_repo,workflow');
+    assert.equal(await getRequestedScope('repo,user', allow), 'public_repo');
     assert.equal(
       await getRequestedScope(scope, { GITHUB_ALLOW_WORKFLOW_SCOPE: 'false' }),
       'public_repo',
@@ -361,6 +424,8 @@ describe('popup page', () => {
 
     assert.ok(policies[0].includes(`default-src 'none'; script-src 'nonce-${nonce}';`));
     assert.ok(policies[0].includes(`frame-ancestors 'none'`));
+    assert.ok(policies[0].includes(`form-action 'none'`));
+    assert.ok(policies[0].includes(`base-uri 'none'`));
     assert.notEqual(policies[0], policies[1]);
     assert.equal(responses[0].headers.get('Referrer-Policy'), 'no-referrer');
     assert.equal(responses[0].headers.get('X-Content-Type-Options'), 'nosniff');

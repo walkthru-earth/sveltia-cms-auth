@@ -6,9 +6,10 @@ This is the [walkthru.earth](https://walkthru.earth) fork of [sveltia/sveltia-cm
 
 What is different from upstream.
 
-- `ALLOWED_DOMAINS` is required. If it is empty, nobody can sign in.
+- `ALLOWED_DOMAINS` is required. If it is empty, or one entry is wrong, nobody can sign in. The Worker log shows the wrong entry.
+- A wildcard is only allowed as the first part of a host name, like `*.example.com`.
 - A token goes only to an allowed site on `https://`. Only `localhost` may use `http://`.
-- The Worker asks GitHub for the `public_repo` scope only. It leaves out `repo` and `user`.
+- The Worker asks GitHub for the `public_repo` scope only. It leaves out `repo` and `user`. The `workflow` scope is off by default.
 - The Worker tells GitHub its own callback URL, `https://<worker host>/callback`.
 - The state cookie and the popup page are more strict.
 - Decap CMS shows the reason when a sign-in fails.
@@ -27,6 +28,30 @@ What is different from upstream.
    ```
 
 5. Run `pnpm test` and `pnpm wrangler deploy --dry-run`, then `pnpm wrangler deploy --name <worker name>`.
+
+### Replace an existing sign in worker
+
+These steps keep the address of the existing Worker, so the `base_url` of each site stays the same. `wrangler.toml` has the name `sveltia-cms-auth`, so a plain deploy never touches another Worker.
+
+1. List every site that uses the existing Worker. Check that each one is on `https://` and has the CMS configuration below.
+2. Add the secrets `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to the existing Worker. Do not remove its old secrets yet.
+
+   ```bash
+   pnpm wrangler secret put GITHUB_CLIENT_ID --name <existing worker name>
+   pnpm wrangler secret put GITHUB_CLIENT_SECRET --name <existing worker name>
+   ```
+
+3. Write the host names of all these sites in `ALLOWED_DOMAINS` in `wrangler.toml`. Use bare host names, for example `cms.example.com`, without `https://`, a port or a path.
+4. Register `https://<worker host>/callback` in the GitHub OAuth app. Keep the old callback URL until the new Worker is proven.
+5. Run `pnpm test` and `pnpm wrangler deploy --dry-run`.
+6. At the moment of the switch, and not before, deploy with the existing name.
+
+   ```bash
+   pnpm wrangler deploy --name <existing worker name>
+   ```
+
+7. Sign in on every site from step 1. If one fails, go back with `pnpm wrangler rollback --name <existing worker name>`.
+8. When all sites work, remove the old secrets and the old callback URL.
 
 ### CMS configuration
 
@@ -154,6 +179,7 @@ Go back to the `sveltia-cms-auth` service page on the Cloudflare dashboard, sele
 - `ALLOWED_DOMAINS`: Your site’s hostname, e.g. `www.example.com`
   - Multiple hostnames can be defined as a comma-separated list, e.g. `www.example.com, www.example.org`
   - A wildcard (`*`) can be used to match any subdomain, e.g. `*.example.com`, which matches `www.example.com`, `blog.example.com`, `docs.api.example.com`, etc. (but not `example.com`)
+  - A wildcard has to be the whole first label. `*`, `*example.com` and `*.com` are invalid, and an invalid entry closes the whole list
   - To match a `www`-less naked domain and all the subdomains, use `example.com, *.example.com`
   - The list serves two purposes: it stops other sites from using your Worker at your expense (anti-abuse), and it stops them from obtaining an access token through it (security), because the authenticator releases a token only to a page served from one of these hostnames. Note that the list doesn’t stop someone who already has a user’s refresh token from refreshing it through the Worker outside a browser, so a refresh token should be kept as secret as the access token
 
@@ -188,7 +214,7 @@ Follow the [setup guide](https://sveltiacms.app/en/docs/additions/setup). When i
 
 Register and install a GitHub App as described in Step 2, with the same `<YOUR_WORKER_URL>/callback` redirect URI as the OAuth app, then replace the `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` environment variables with the GitHub App’s credentials. No changes to your CMS configuration are needed. Users will be asked to authorize the new app on their next sign-in. Once everything works, you can delete the old OAuth app, which also revokes the tokens it issued.
 
-An OAuth app still works with this authenticator, but it’s no longer documented here. If you keep using one, the optional `GITHUB_ALLOW_WORKFLOW_SCOPE` environment variable can be set to `true` to let a site request the `workflow` scope with Sveltia CMS’s `auth_scope` option. This fork never requests any other scope than `public_repo`.
+An OAuth app still works with this authenticator, but it’s no longer documented here. If you keep using one, the optional `GITHUB_ALLOW_WORKFLOW_SCOPE` environment variable can be set to `true` to let a site request the `workflow` scope with Sveltia CMS’s `auth_scope` option. This fork always requests `public_repo`. It adds `workflow` only if this variable is `true` and the site asks for it, and it requests no other scope.
 
 ### How do I sign in from a local development server with `ALLOWED_DOMAINS` set?
 
