@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import vm from 'node:vm';
 import worker from '../src/index.js';
@@ -182,9 +183,9 @@ const EMPTY_LISTS = [undefined, '', ' ', ' , ,'].map(
 );
 
 /**
- * Hosts where a wildcard has to be refused. This is a copy of the list in the worker, so removing a
- * host there makes a test fail. The worker cannot export its list, because Cloudflare expects every
- * export of the main module to be a handler.
+ * Hosts where a wildcard has to be refused. This is a copy of the list in the worker, and a test
+ * compares the two, so a change in only one of them fails. The worker cannot export its list,
+ * because Cloudflare expects every export of the main module to be a handler.
  */
 const SHARED_HOSTS = [
   'github.io',
@@ -293,6 +294,14 @@ describe('ALLOWED_DOMAINS entries', () => {
   test('the site_id of a request is compared strictly', async () => {
     assert.equal(await canStart('cms.example.org', 'CMS.example.org'), false);
     assert.equal(await canStart('cms.example.org', 'cms.example.org.'), false);
+  });
+
+  test('the list of shared hosts here is the same as in the worker', async () => {
+    const source = await readFile(new URL('../src/index.js', import.meta.url), 'utf8');
+    const [, list = ''] = source.match(/^const SHARED_HOSTS = \[([^\]]*)\];$/m) ?? [];
+    const hosts = [...list.matchAll(/'([^']+)'/g)].map(([, host]) => host);
+
+    assert.deepEqual(hosts, SHARED_HOSTS);
   });
 
   SHARED_HOSTS.forEach((host) => {
