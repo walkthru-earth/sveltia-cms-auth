@@ -173,6 +173,39 @@ const refresh = ({
 } = {}) =>
   send('/auth', { method: 'POST', headers: origin === null ? {} : { Origin: origin }, body }, env);
 
+/**
+ * Values of `ALLOWED_DOMAINS` that list no hostname.
+ */
+const EMPTY_LISTS = [undefined, '', ' ', ' , ,'].map(
+  (ALLOWED_DOMAINS) => /** @type {Record<string, string>} */ ({ ...ENV, ALLOWED_DOMAINS }),
+);
+
+describe('without ALLOWED_DOMAINS', () => {
+  test('nobody can start a sign-in', async () => {
+    const responses = await Promise.all(EMPTY_LISTS.map((env) => startAuth({}, env)));
+
+    await Promise.all(
+      responses.map(async (response) => {
+        assert.equal(response.headers.get('Location'), null);
+        assert.equal((await readResult(response)).content.errorCode, 'UNSUPPORTED_DOMAIN');
+      }),
+    );
+  });
+
+  test('the popup gives the token to nobody', async () => {
+    const responses = await Promise.all(EMPTY_LISTS.map((env) => signIn(env)));
+
+    await Promise.all(responses.map((response) => assertWithheld(response, [SITE, EVIL])));
+  });
+
+  test('nobody can renew a token', async () => {
+    const responses = await Promise.all(EMPTY_LISTS.map((env) => refresh({ env })));
+
+    responses.forEach(({ status }) => assert.equal(status, 403));
+    assert.equal(github.mock.callCount(), 0);
+  });
+});
+
 describe('sign-in', () => {
   test('a listed site gets the token and the refresh token', async () => {
     const { status, content } = await readResult(await signIn());

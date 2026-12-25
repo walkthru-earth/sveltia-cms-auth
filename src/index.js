@@ -89,7 +89,8 @@ const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * {@link outputHTML}, so a hostname is matched by the exact same rules on either side.
  * @param {string} [allowedDomains] - Comma-separated list of hostnames, which may contain a
  * wildcard (`*`).
- * @returns {string[]} Regular expression sources. Empty if the variable is not configured.
+ * @returns {string[]} Regular expression sources. Empty if the variable is not configured, which
+ * means that no site is allowed.
  */
 const getDomainPatterns = (allowedDomains) =>
   (allowedDomains ?? '')
@@ -163,7 +164,7 @@ const outputHTML = ({ provider = PROVIDER, token, refreshToken, error, errorCode
             // event is set by the browser and cannot be forged by the sender, so it’s the only
             // reliable indication of who opened this popup. An error carries no secret, so it’s
             // always passed through to keep the sign-in screen informative
-            if (hasToken && trustedPatterns.length && !isTrusted(origin)) {
+            if (hasToken && !isTrusted(origin)) {
               return;
             }
 
@@ -271,8 +272,13 @@ const handleAuth = async (request, env) => {
   const { ALLOWED_DOMAINS, GITHUB_CLIENT_ID, GITHUB_HOSTNAME = 'github.com' } = env;
   const domainPatterns = getDomainPatterns(ALLOWED_DOMAINS);
 
+  if (!domainPatterns.length) {
+    // eslint-disable-next-line no-console
+    console.error('ALLOWED_DOMAINS is not set, so no site can sign in.');
+  }
+
   // Check if the domain is whitelisted
-  if (domainPatterns.length && !isAllowedHostname(domain ?? '', domainPatterns)) {
+  if (!isAllowedHostname(domain ?? '', domainPatterns)) {
     return outputError('UNSUPPORTED_DOMAIN', env);
   }
 
@@ -356,10 +362,10 @@ const handleCallback = async (request, env) => {
 /**
  * Get the CORS headers for a request to the token endpoint, which Sveltia CMS calls with `fetch`
  * from the site to refresh an expired access token. The request’s origin is echoed back only if
- * it’s allowed by the `ALLOWED_DOMAINS` environment variable, or if the variable is not configured,
- * just like the sign-in flow. Unlike the origin of a message event, the `Origin` header can be
- * forged by a client other than a browser, so this only stops other sites from using the Worker;
- * it’s the refresh token itself that authorizes a refresh, as with any OAuth client.
+ * it’s allowed by the `ALLOWED_DOMAINS` environment variable, just like the
+ * sign-in flow. Unlike the origin of a message event, the `Origin` header can be forged by a client
+ * other than a browser, so this only stops other sites from using the Worker; it’s the refresh
+ * token itself that authorizes a refresh, as with any OAuth client.
  * @param {Request} request - HTTP request.
  * @param {{ [key: string]: string }} env - Environment variables.
  * @returns {Record<string, string> | undefined} Headers, or `undefined` if the origin is not
@@ -382,7 +388,7 @@ const getCorsHeaders = (request, env) => {
   }
 
   // An opaque origin (`null`) leaves the hostname empty
-  if (!hostname || (domainPatterns.length && !isAllowedHostname(hostname, domainPatterns))) {
+  if (!hostname || !isAllowedHostname(hostname, domainPatterns)) {
     return undefined;
   }
 

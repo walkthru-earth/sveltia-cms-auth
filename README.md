@@ -98,7 +98,7 @@ Go back to the `sveltia-cms-auth` service page on the Cloudflare dashboard, sele
 - `GITHUB_CLIENT_ID`: **Client ID** from Step 2
 - `GITHUB_CLIENT_SECRET`: Secret from Step 2; check **Secret** next to the value to hide it
 - `GITHUB_HOSTNAME`: Required only if you’re using GitHub Enterprise Server. Default: `github.com`
-- `ALLOWED_DOMAINS`: (Optional) Your site’s hostname, e.g. `www.example.com`
+- `ALLOWED_DOMAINS`: Your site’s hostname, e.g. `www.example.com`
   - Multiple hostnames can be defined as a comma-separated list, e.g. `www.example.com, www.example.org`
   - A wildcard (`*`) can be used to match any subdomain, e.g. `*.example.com`, which matches `www.example.com`, `blog.example.com`, `docs.api.example.com`, etc. (but not `example.com`)
   - To match a `www`-less naked domain and all the subdomains, use `example.com, *.example.com`
@@ -106,7 +106,7 @@ Go back to the `sveltia-cms-auth` service page on the Cloudflare dashboard, sele
 
 <!-- prettier-ignore-start -->
 > [!IMPORTANT]
-> `ALLOWED_DOMAINS` is optional, but it’s both an anti-abuse and a security measure, so setting it is strongly recommended.
+> `ALLOWED_DOMAINS` is required. Without it, nobody can sign in.
 <!-- prettier-ignore-end -->
 
 Save and deploy.
