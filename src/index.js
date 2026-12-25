@@ -80,6 +80,22 @@ const DOMAIN_ENTRY_PATTERN =
   /^(?:\*\.(?=[^.]+\.))?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/;
 
 /**
+ * Hosts where anyone can get a subdomain, so a wildcard would trust strangers. This only catches
+ * common mistakes, it’s not a full list.
+ */
+const SHARED_HOSTS = [
+  'github.io',
+  'gitlab.io',
+  'workers.dev',
+  'pages.dev',
+  'netlify.app',
+  'vercel.app',
+  'web.app',
+  'firebaseapp.com',
+  'co.uk',
+];
+
+/**
  * Convert the `ALLOWED_DOMAINS` environment variable into a list of anchored regular expression
  * sources. The sources are used both here and in the client-side script embedded in
  * {@link outputHTML}, so a hostname is matched by the exact same rules on either side.
@@ -92,9 +108,20 @@ const getDomainPatterns = (allowedDomains) => {
   const entries = (allowedDomains ?? '')
     .split(/,/)
     .map((str) => str.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    // A browser gives hostnames in lower case, and a final dot means the same host
+    .map((str) => str.toLowerCase().replace(/\.$/, ''));
 
-  const invalidEntry = entries.find((str) => !DOMAIN_ENTRY_PATTERN.test(str));
+  if (!entries.length) {
+    // eslint-disable-next-line no-console
+    console.error('ALLOWED_DOMAINS is not set, so no site can sign in.');
+
+    return [];
+  }
+
+  const invalidEntry = entries.find(
+    (str) => !DOMAIN_ENTRY_PATTERN.test(str) || SHARED_HOSTS.some((host) => str === `*.${host}`),
+  );
 
   if (invalidEntry) {
     // eslint-disable-next-line no-console
@@ -298,11 +325,6 @@ const requestToken = async (params, env) => {
  * @returns {string} Callback URL, which has to be registered in the app.
  */
 const getRedirectURI = (url) => new URL('/callback', url).href;
-/**
- * Generate a random string with 32 hexadecimal characters.
- * @returns {string} Random string.
- */
-const getRandomHex = () => globalThis.crypto.randomUUID().replaceAll('-', '');
 
 /**
  * Get the PKCE code challenge, so an authorization code only works in the browser session that
@@ -322,6 +344,12 @@ const getCodeChallenge = async (codeVerifier) => {
     .replaceAll('/', '_')
     .replaceAll('=', '');
 };
+
+/**
+ * Generate a random string with 32 hexadecimal characters.
+ * @returns {string} Random string.
+ */
+const getRandomHex = () => globalThis.crypto.randomUUID().replaceAll('-', '');
 
 /**
  * Handle the `auth` method, which is the first request in the authorization flow.
@@ -347,11 +375,6 @@ const handleAuth = async (request, env) => {
   const scope = getScope(requestedScope, env);
   const { ALLOWED_DOMAINS, GITHUB_CLIENT_ID, GITHUB_HOSTNAME = 'github.com' } = env;
   const domainPatterns = getDomainPatterns(ALLOWED_DOMAINS);
-
-  if (!ALLOWED_DOMAINS) {
-    // eslint-disable-next-line no-console
-    console.error('ALLOWED_DOMAINS is not set, so no site can sign in.');
-  }
 
   // Check if the domain is whitelisted
   if (!isAllowedHostname(domain ?? '', domainPatterns)) {

@@ -19,6 +19,7 @@ words:
   - CVEs
   - Decap
   - esbuild
+  - firebaseapp
   - GHSA
   - Ghsas
   - hostnames

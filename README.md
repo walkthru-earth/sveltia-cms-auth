@@ -8,6 +8,7 @@ What is different from upstream.
 
 - `ALLOWED_DOMAINS` is required. If it is empty, or one entry is wrong, nobody can sign in. The Worker log shows the wrong entry.
 - A wildcard is only allowed as the first part of a host name, like `*.example.com`.
+- A wildcard for some well known shared hosts, like `*.github.io`, is refused.
 - A token goes only to an allowed site on `https://`. Only `localhost` may use `http://`.
 - The Worker asks GitHub for the `public_repo` scope only. It leaves out `repo` and `user`. The `workflow` scope is off by default.
 - The Worker tells GitHub its own callback URL, `https://<worker host>/callback`.
@@ -20,7 +21,7 @@ What is different from upstream.
 
 1. Register the callback URL `https://<worker host>/callback` in the GitHub OAuth app. Turn off wildcard matching for it.
 2. Run `pnpm install`.
-3. Write the host names of your sites in `ALLOWED_DOMAINS` in `wrangler.toml`. A deploy replaces a value that you set only in the Cloudflare dashboard. List only sites where you trust every page, because each page on the host can ask for a token.
+3. Write the host names of your sites in `ALLOWED_DOMAINS` in `wrangler.toml`. A deploy replaces a value that you set only in the Cloudflare dashboard. List only sites where you trust every page, because each page on the host can ask for a token. Never list a wildcard for a host where strangers can get a subdomain, such as `*.github.io`, `*.workers.dev` or a public suffix like `*.co.uk`. Their sites would get tokens. The Worker refuses the most common ones, but it does not know all of them. Use the full host name instead, for example `our-org.github.io`.
 4. Add the secrets. Use the same Worker name in every command.
 
    ```bash
@@ -51,8 +52,9 @@ These steps keep the address of the existing Worker, so the `base_url` of each s
    pnpm wrangler deploy --name <existing worker name>
    ```
 
-7. Sign in on every site from step 1. If one fails, go back with `pnpm wrangler rollback --name <existing worker name>`.
+7. Sign in on every site from step 1. If one fails, prefer to fix the new Worker, or take sign in offline until it is fixed. `pnpm wrangler rollback --name <existing worker name>` brings back the old code, so use it only when you know that the old code is safe.
 8. When all sites work, remove the old secrets and the old callback URL.
+9. If you also moved to a new OAuth app, delete the old app or revoke all its user tokens. Its tokens stay valid until then.
 
 ### CMS configuration
 
@@ -73,7 +75,7 @@ Open Authoring needs `publish_mode: editorial_workflow`. Decap CMS stops with an
 
 ### Tokens that expire
 
-If the OAuth app gives tokens that expire, GitHub ends them after eight hours. Sveltia CMS then gets a new one through this Worker. Decap CMS 3.20.0 does not renew GitHub tokens, so its users sign in again.
+GitHub sends a refresh token only if short lived tokens are switched on in the settings of the OAuth app. Such a token ends after eight hours. Sveltia CMS then gets a new one through this Worker. Decap CMS 3.20.0 does not renew GitHub tokens, so its users sign in again.
 
 The rest of this file is from upstream.
 

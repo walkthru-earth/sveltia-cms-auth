@@ -182,6 +182,16 @@ const EMPTY_LISTS = [undefined, '', ' ', ' , ,'].map(
 );
 
 describe('without ALLOWED_DOMAINS', () => {
+  test('the log says that the list is empty', async () => {
+    const log = mock.method(console, 'error', () => {});
+
+    await Promise.all(EMPTY_LISTS.map((env) => refresh({ env })));
+    assert.deepEqual(
+      log.mock.calls.map(({ arguments: [message] }) => message),
+      EMPTY_LISTS.map(() => 'ALLOWED_DOMAINS is not set, so no site can sign in.'),
+    );
+  });
+
   test('nobody can start a sign-in', async () => {
     const responses = await Promise.all(EMPTY_LISTS.map((env) => startAuth({}, env)));
 
@@ -232,6 +242,20 @@ describe('ALLOWED_DOMAINS entries', () => {
     assert.equal(await canStart(list, 'www.example.com.evil.example'), false);
   });
 
+  test('capital letters and one final dot are accepted', async () => {
+    assert.equal(await canStart('CMS.Example.org.', 'cms.example.org'), true);
+    assert.equal(await canStart('*.Example.com.', 'www.example.com'), true);
+    assert.equal(await canStart('cms.example.org..', 'cms.example.org'), false);
+  });
+
+  test('a subdomain of a shared host has to be named', async () => {
+    assert.equal(await canStart('*.github.io', 'someone.github.io'), false);
+    assert.equal(await canStart('*.Workers.dev.', 'someone.workers.dev'), false);
+    assert.equal(await canStart('our-org.github.io', 'our-org.github.io'), true);
+    assert.equal(await canStart('our-org.github.io', 'someone.github.io'), false);
+    assert.equal(await canStart('*.our-org.workers.dev', 'cms.our-org.workers.dev'), true);
+  });
+
   test('one invalid entry closes the whole list', async () => {
     const entries = [
       '*',
@@ -246,6 +270,7 @@ describe('ALLOWED_DOMAINS entries', () => {
       'https://cms.example.org',
       'cms.example.org:443',
       'cms.example.org/',
+      'cms_test.example.org',
       'cms.example.org other.example.org',
     ];
 
@@ -510,6 +535,17 @@ describe('state', () => {
         assert.equal((await readResult(response)).content.errorCode, 'CSRF_DETECTED'),
       ),
     );
+  });
+
+  test('a cookie with a longer value is ignored', async () => {
+    const state = 'a'.repeat(32);
+    const Cookie = `__Host-csrf-token=github_${state}_${'b'.repeat(64)}`;
+    const path = `/callback?code=c&state=${state}`;
+    const longer = await send(path, { headers: { Cookie: `${Cookie}0` } });
+
+    assert.equal((await readResult(longer)).content.errorCode, 'CSRF_DETECTED');
+    assert.equal(github.mock.callCount(), 0);
+    assert.equal((await readResult(await send(path, { headers: { Cookie } }))).status, 'success');
   });
 
   test('the cookie is removed after success and after failure', async () => {
