@@ -292,6 +292,44 @@ describe('sign-in', () => {
   });
 });
 
+describe('scope', () => {
+  /**
+   * Get the scope the worker asks GitHub for.
+   * @param {string} scope - Scope the CMS asks for.
+   * @param {Record<string, string>} [extra] - Extra environment variables.
+   * @returns {Promise<string>} Scope.
+   */
+  const getRequestedScope = async (scope, extra = {}) =>
+    getAuthorizeParams(await startAuth({ scope }, { ...ENV, ...extra })).scope;
+
+  test('only public_repo is requested, whatever the CMS asks for', async () => {
+    const scopes = await Promise.all(
+      [
+        'public_repo',
+        'public_repo,user',
+        'repo,user',
+        'repo',
+        'admin:org delete_repo',
+        'public_repo,workflow',
+        '',
+      ].map((scope) => getRequestedScope(scope)),
+    );
+
+    assert.deepEqual([...new Set(scopes)], ['public_repo']);
+  });
+
+  test('the workflow scope needs GITHUB_ALLOW_WORKFLOW_SCOPE', async () => {
+    const scope = 'public_repo,user,workflow';
+    const allow = { GITHUB_ALLOW_WORKFLOW_SCOPE: 'true' };
+
+    assert.equal(await getRequestedScope(scope, allow), 'public_repo,workflow');
+    assert.equal(
+      await getRequestedScope(scope, { GITHUB_ALLOW_WORKFLOW_SCOPE: 'false' }),
+      'public_repo',
+    );
+  });
+});
+
 describe('popup page', () => {
   test('a message from a window other than the opener is ignored', async () => {
     const { sent, receive } = await runPopup(await signIn());

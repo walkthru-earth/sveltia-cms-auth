@@ -25,20 +25,18 @@ const CSRF_COOKIE_PATTERN = new RegExp(
  * limited to the permissions configured for the app and the repositories it’s installed on, so this
  * is kept for deployments that still use an OAuth app.
  *
- * A client can ask for a narrower scope than the default — Sveltia CMS does this with its
- * `auth_scope` backend option, so a public repository doesn’t require access to a contributor’s
- * private ones — but only from this list. The endpoint is reachable by anyone, and a token minted
- * with a wider scope than the CMS needs keeps that scope for every later sign-in, so the request is
- * not taken on trust. Anything unrecognized falls back to the default, which is what an older
- * version of this worker granted regardless, so an unfamiliar client still signs in.
+ * This fork only serves public repositories, so `public_repo` is the only scope it asks for.
+ * Sveltia CMS always adds `user`, which can also change the user’s profile and isn’t needed to sign
+ * in. The endpoint is reachable by anyone, and GitHub remembers a wider scope for every later
+ * sign-in, so any other scope in the request is left out.
  *
  * GitHub’s `workflow` scope is wider than the default, so it’s only allowed when the
  * `GITHUB_ALLOW_WORKFLOW_SCOPE` environment variable is `true`: see {@link getScope}.
  * @see https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps
  */
 const GITHUB_SCOPES = {
-  default: 'repo,user',
-  allowed: ['repo', 'public_repo', 'user', 'read:user', 'user:email'],
+  default: 'public_repo',
+  allowed: ['public_repo'],
 };
 
 /**
@@ -54,9 +52,7 @@ const getScope = (requested, env) => {
   const allowWorkflow = env.GITHUB_ALLOW_WORKFLOW_SCOPE === 'true';
 
   // The `workflow` scope lets a token change GitHub Actions workflows in every repository the user
-  // can push to, so it takes the operator’s consent as well as the site’s. Without it, the scope is
-  // left out rather than the request falling back to the default, which could be wider than what
-  // was asked for, e.g. `repo` instead of `public_repo`
+  // can push to, so it takes the operator’s consent as well as the site’s
   if (!allowWorkflow && scopes.includes('workflow')) {
     // eslint-disable-next-line no-console
     console.warn(
@@ -68,20 +64,11 @@ const getScope = (requested, env) => {
     scopes = scopes.filter((scope) => scope !== 'workflow');
   }
 
-  if (!scopes.length) {
-    return fallback;
-  }
+  scopes = scopes.filter(
+    (scope) => allowed.includes(scope) || (allowWorkflow && scope === 'workflow'),
+  );
 
-  if (scopes.every((scope) => allowed.includes(scope) || (allowWorkflow && scope === 'workflow'))) {
-    return scopes.join(',');
-  }
-
-  // The default is wider than what was asked for, so a client that meant to narrow the scope
-  // silently doesn’t. Leave a trace for whoever is running the worker
-  // eslint-disable-next-line no-console
-  console.warn(`Ignoring the unsupported "${requested}" scope; requesting "${fallback}".`);
-
-  return fallback;
+  return scopes.join(',') || fallback;
 };
 
 /**

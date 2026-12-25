@@ -135,7 +135,7 @@ Follow the [setup guide](https://sveltiacms.app/en/docs/additions/setup). When i
 
 Register and install a GitHub App as described in Step 2, with the same `<YOUR_WORKER_URL>/callback` redirect URI as the OAuth app, then replace the `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` environment variables with the GitHub App’s credentials. No changes to your CMS configuration are needed. Users will be asked to authorize the new app on their next sign-in. Once everything works, you can delete the old OAuth app, which also revokes the tokens it issued.
 
-An OAuth app still works with this authenticator, but it’s no longer documented here. If you keep using one, the optional `GITHUB_ALLOW_WORKFLOW_SCOPE` environment variable can be set to `true` to let a site request the `workflow` scope with Sveltia CMS’s `auth_scope` option.
+An OAuth app still works with this authenticator, but it’s no longer documented here. If you keep using one, the optional `GITHUB_ALLOW_WORKFLOW_SCOPE` environment variable can be set to `true` to let a site request the `workflow` scope with Sveltia CMS’s `auth_scope` option. This fork never requests any other scope than `public_repo`.
 
 ### How do I sign in from a local development server with `ALLOWED_DOMAINS` set?
 
