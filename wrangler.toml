@@ -7,5 +7,5 @@ preview_urls = false
 
 [vars]
 # Host names of the sites that may sign in, separated by commas. No https://, no port, no path.
-# Empty means nobody can sign in. Add the registry admin page here when its host name is decided.
-ALLOWED_DOMAINS = "opensensor.space"
+# Empty means nobody can sign in.
+ALLOWED_DOMAINS = "opensensor.space, registry.opensensor.space"
