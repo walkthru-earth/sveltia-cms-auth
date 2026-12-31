@@ -10,10 +10,11 @@ A Cloudflare Worker for GitHub sign in from a CMS page. This repo is a fork of `
 
 ## State
 
-- As of 2026-12-25 the Worker is reviewed and not deployed. The owner deploys it by hand with the [README runbook](README.md#deploy), and it waits for the owner's fresh GitHub OAuth app.
+- The Worker is live since 2026-12-26, with its GitHub OAuth app. The CMS form on `registry.opensensor.space` signs people in with it, so treat every change here as a change to a live sign in.
+- A merge does not deploy. The owner deploys `main` by hand with the [README runbook](README.md#deploy), so the live version can be older than `main`, and the next deploy takes everything on `main` live.
 - The owner's open steps are in `walkthru-earth/opensensor-space-firmware` issue 333.
-- The old sign in worker is switched off and its repo is archived, so sign in on the admin page of `opensensor.space` is off until this Worker is live.
-- Draft pull request 14 on `walkthru-earth/opensensor-space` moves that admin page to Sveltia. It must stay a draft until this Worker is live and its `base_url` points here.
+- The old sign in worker is switched off and its repo is archived, so sign in on the admin page of `opensensor.space` is off until that page uses this Worker.
+- Draft pull request 14 on `walkthru-earth/opensensor-space` moves that admin page to Sveltia. It must stay a draft until its `base_url` points here.
 - Work here goes through a branch, a pull request, a review by a different agent, a green `test` check and a squash merge.
 
 ## Ecosystem
