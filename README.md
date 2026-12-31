@@ -40,7 +40,9 @@ Such a token ends after eight hours. Sveltia CMS then gets a new one through thi
 
 ## Deploy
 
-The owner follows this list once, by hand. No workflow deploys this Worker. The Worker name is `sveltia-cms-auth`, the same as in `wrangler.toml`. Every command names it, so no other Worker is touched. This is a new Worker with a new address, separate from the old one, which is now switched off, so nothing changes for the sites until step 7.
+The owner follows this list by hand. No workflow deploys this Worker. The Worker name is `sveltia-cms-auth`, the same as in `wrangler.toml`. Every command names it, so no other Worker is touched. The Worker has its own address, separate from the old one, which is now switched off.
+
+The Worker is live since 2026-12-26, so a new deploy reaches the sites that use it at once. For a new deploy, do only steps 1, 4, 5 and 6, and step 8 if a test fails.
 
 1. **Before you start.** Check out a commit of `main` that has been reviewed and has a green CI run. Then install, test, and sign in to the right Cloudflare account.
 
@@ -83,7 +85,13 @@ The owner follows this list once, by hand. No workflow deploys this Worker. The 
    - Never list a host that serves many unrelated sites under paths. Every page on a listed host can ask for a token, so list only hosts where you trust every page.
    - The `site_id` that the CMS sends has to be in lower case and without a final dot.
 
-5. **Deploy.** Look at the dry run first.
+5. **Deploy.** If the Worker is already live, first write down the ID of the version that has 100% of the traffic. You need it to go back in step 8.
+
+   ```bash
+   pnpm wrangler deployments status --name sveltia-cms-auth
+   ```
+
+   Then look at the dry run before you deploy.
 
    ```bash
    pnpm wrangler deploy --dry-run --name sveltia-cms-auth
@@ -138,7 +146,17 @@ The owner follows this list once, by hand. No workflow deploys this Worker. The 
    - Delete the old OAuth app under **Advanced**, **Delete application**.
    - Retire the old worker for good with `pnpm wrangler delete --name <old worker name>`. This cannot be undone.
 
-8. **If something goes wrong.** If the old worker still runs, you can set the old `base_url` again until the cleanup in step 7. If it is switched off, as it is now, or after the cleanup, fix the new Worker or [take sign in offline](#take-sign-in-offline).
+8. **If something goes wrong.** If a test fails after a new deploy, go back to the version ID that you wrote down in step 5.
+
+   ```bash
+   pnpm wrangler rollback <version ID> --name sveltia-cms-auth
+   ```
+
+   - This brings back the code, the variables and the compatibility date of that version together. Check `ALLOWED_DOMAINS` right after, as in [Take sign in offline](#take-sign-in-offline), and repeat the tests of step 6.
+   - A rollback does not change `wrangler.toml` or the code in this repo. Revert the change in a pull request before the next deploy, or that deploy takes it live again.
+   - If sign in has to stop at once, [take sign in offline](#take-sign-in-offline) and do not use a rollback.
+
+   After the first deploy there is no earlier version to go back to. If the old worker still runs then, you can set the old `base_url` again until the cleanup in step 7. If it is switched off, as it is now, or after the cleanup, fix the new Worker or [take sign in offline](#take-sign-in-offline).
 
 ### Take sign in offline
 
