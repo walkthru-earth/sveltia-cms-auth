@@ -1,6 +1,6 @@
 name = "sveltia-cms-auth"
 main = "src/index.js"
-compatibility_date = "2026-11-11"
+compatibility_date = "2026-12-17"
 workers_dev = true
 # Old versions must not stay reachable at their own URLs.
 preview_urls = false
