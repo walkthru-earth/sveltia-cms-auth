@@ -1,23 +1,17 @@
-# cSpell:ignore gcqx vjpf minimatch picomatch
-
 allowBuilds:
   esbuild: false
   sharp: false
   unrs-resolver: false
   workerd: false
 
-auditConfig:
-  ignoreGhsas:
-    # minimatch: Only used by some dev dependencies; no patch available for older versions
-    # https://github.com/advisories/GHSA-g3hv-75wg-m249
-    - GHSA-g3hv-75wg-m249
-    # picomatch: Only used by dev dependencies; no patch available yet
-    # https://github.com/advisories/GHSA-fc5q-39xc-vjpf
-    - GHSA-fc5q-39xc-vjpf
-
 engineStrict: true
 
 minimumReleaseAge: 1440
+
+overrides:
+  # Miniflare, a part of Wrangler, asks for exactly ws 8.23.1, which has known security problems.
+  # Remove this when Miniflare asks for 8.23.4 or later
+  miniflare>ws: 8.23.4
 
 # Work around https://github.com/sveltia/sveltia-cms-auth/issues/17
 packages:
