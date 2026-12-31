@@ -21,12 +21,11 @@ words:
   - Decap
   - esbuild
   - firebaseapp
-  - GHSA
-  - Ghsas
   - herokuapp
   - hostnames
   - jsdoc
   - kyoshino
+  - Miniflare
   - nosniff
   - onrender
   - opensensor
